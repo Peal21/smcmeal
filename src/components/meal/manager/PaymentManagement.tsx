@@ -355,11 +355,11 @@ export default function PaymentManagement() {
   };
 
   return (
-    <Card className="holo-card animate-fade-in-up overflow-hidden">
+    <Card className="animate-fade-up overflow-hidden">
       <CardHeader className="flex flex-row items-center justify-between flex-wrap gap-2">
         <div className="w-full space-y-2">
-          <CardTitle className="font-bengali flex items-center gap-2 gradient-text-hero">
-            <CreditCard className="h-5 w-5 text-primary animate-float" /> পেমেন্ট ব্যবস্থাপনা ({filteredMembers.length} জন)
+          <CardTitle className="font-bengali flex items-center gap-2">
+            <CreditCard className="h-5 w-5 text-brand-700" /> পেমেন্ট ব্যবস্থাপনা ({filteredMembers.length} জন)
           </CardTitle>
           <Select value={selectedMonthId} onValueChange={setSelectedMonthId}>
             <SelectTrigger className="w-full">
@@ -396,21 +396,21 @@ export default function PaymentManagement() {
         {mealMonth && (
           <>
             {/* Summary */}
-            <div className="grid grid-cols-3 gap-3 stagger-children">
-              <div className="rounded-lg border bg-card p-3 text-center card-hover card-shine">
+            <div className="grid grid-cols-3 gap-3">
+              <div className="rounded-lg border bg-card p-3 text-center">
                 <p className="text-xs text-muted-foreground font-bengali">মোট পাওনা</p>
-                <p className="text-lg font-bold text-foreground">৳{summary.totalDue.toFixed(0)}</p>
+                <p className="text-lg font-bold tabular text-foreground"><span className="font-normal text-ink-muted">৳</span>{summary.totalDue.toFixed(0)}</p>
               </div>
-              <div className="rounded-lg border bg-card p-3 text-center card-hover card-shine">
+              <div className="rounded-lg border bg-card p-3 text-center">
                 <p className="text-xs text-muted-foreground font-bengali">মোট জমা</p>
-                <p className="text-lg font-bold text-primary">৳{summary.totalPaid.toFixed(0)}</p>
+                <p className="text-lg font-bold tabular text-brand-700"><span className="font-normal text-ink-muted">৳</span>{summary.totalPaid.toFixed(0)}</p>
                 <p className="text-[10px] text-muted-foreground font-bengali leading-tight mt-0.5">
                   নগদ ৳{summary.totalCash.toFixed(0)} • বিকাশ ৳{summary.totalBikash.toFixed(0)}
                 </p>
               </div>
-              <div className="rounded-lg border bg-card p-3 text-center card-hover card-shine">
+              <div className="rounded-lg border bg-card p-3 text-center">
                 <p className="text-xs text-muted-foreground font-bengali">মোট বাকি</p>
-                <p className="text-lg font-bold text-destructive">৳{summary.totalRemaining.toFixed(0)}</p>
+                <p className="text-lg font-bold tabular text-danger"><span className="font-normal text-ink-muted">৳</span>{summary.totalRemaining.toFixed(0)}</p>
               </div>
             </div>
 
@@ -419,24 +419,24 @@ export default function PaymentManagement() {
               <button
                 type="button"
                 onClick={() => setMethodFilter(methodFilter === 'cash' ? 'all' : 'cash')}
-                className={`rounded-lg border p-3 text-left transition-all ${methodFilter === 'cash' ? 'border-primary bg-primary/10 ring-2 ring-primary/30' : 'bg-card hover:bg-secondary/40'}`}
+                className={`rounded-lg border p-3 text-left transition-all ${methodFilter === 'cash' ? 'border-brand-700 bg-brand-50 ring-2 ring-brand-700/30' : 'bg-card hover:bg-secondary/40'}`}
               >
                 <div className="flex items-center gap-2">
-                  <Banknote className="h-4 w-4 text-primary" />
+                  <Banknote className="h-4 w-4 text-brand-700" />
                   <p className="text-xs font-bengali font-semibold">নগদ Cash</p>
                 </div>
-                <p className="text-lg font-bold mt-1">৳{summary.totalCash.toFixed(0)}</p>
+                <p className="text-lg font-bold tabular mt-1"><span className="font-normal text-ink-muted">৳</span>{summary.totalCash.toFixed(0)}</p>
               </button>
               <button
                 type="button"
                 onClick={() => setMethodFilter(methodFilter === 'bikash' ? 'all' : 'bikash')}
-                className={`rounded-lg border p-3 text-left transition-all ${methodFilter === 'bikash' ? 'border-pink-500 bg-pink-500/10 ring-2 ring-pink-500/30' : 'bg-card hover:bg-secondary/40'}`}
+                className={`rounded-lg border p-3 text-left transition-all ${methodFilter === 'bikash' ? 'border-brand-700 bg-brand-50 ring-2 ring-brand-700/30' : 'bg-card hover:bg-secondary/40'}`}
               >
                 <div className="flex items-center gap-2">
-                  <Smartphone className="h-4 w-4 text-pink-500" />
+                  <Smartphone className="h-4 w-4 text-brand-600" />
                   <p className="text-xs font-bengali font-semibold">বিকাশ Bikash</p>
                 </div>
-                <p className="text-lg font-bold mt-1 text-pink-600">৳{summary.totalBikash.toFixed(0)}</p>
+                <p className="text-lg font-bold tabular mt-1 text-brand-700"><span className="font-normal text-ink-muted">৳</span>{summary.totalBikash.toFixed(0)}</p>
               </button>
             </div>
 
@@ -500,23 +500,23 @@ export default function PaymentManagement() {
                     const remaining = totalDue - totalPaid;
                     return (
                       <TableRow key={m.user_id} className="cursor-pointer hover:bg-secondary/50" onClick={() => openDetail(m)}>
-                        <TableCell className="font-medium">{m.full_name}</TableCell>
+                        <TableCell className="text-sm font-semibold text-ink">{m.full_name}</TableCell>
                         <TableCell className="text-center"><Badge variant="outline">{m.year}</Badge></TableCell>
-                        <TableCell className="text-center">{totalMeals}</TableCell>
-                        <TableCell className="text-right">৳{totalDue.toFixed(0)}</TableCell>
-                        <TableCell className="text-right font-bold text-primary">{totalPaid > 0 ? `৳${totalPaid.toFixed(0)}` : '—'}</TableCell>
+                        <TableCell className="text-center tabular">{totalMeals}</TableCell>
+                        <TableCell className="text-right tabular"><span className="text-ink-muted">৳</span>{totalDue.toFixed(0)}</TableCell>
+                        <TableCell className="text-right font-bold tabular text-brand-700">{totalPaid > 0 ? <><span className="font-normal text-ink-muted">৳</span>{totalPaid.toFixed(0)}</> : '—'}</TableCell>
                         <TableCell className="text-right font-bold">
                           {remaining > 0
-                            ? <span className="text-destructive">৳{remaining.toFixed(0)}</span>
+                            ? <span className="text-danger tabular"><span className="font-normal text-ink-muted">৳</span>{remaining.toFixed(0)}</span>
                             : remaining < 0
-                              ? <span className="text-primary">+৳{Math.abs(remaining).toFixed(0)}</span>
+                              ? <span className="text-brand-700 tabular"><span className="font-normal text-ink-muted">+৳</span>{Math.abs(remaining).toFixed(0)}</span>
                               : '—'}
                         </TableCell>
                         <TableCell className="text-center">
                           {remaining <= 0 ? (
-                            <Badge variant="default" className="font-bengali text-xs"><Check className="h-3 w-3 mr-1" />পরিশোধ</Badge>
+                            <Badge variant="default" className="font-bengali text-xs font-semibold"><span className="h-1.5 w-1.5 rounded-full bg-current" /><Check className="h-3 w-3 mr-1" />পরিশোধ</Badge>
                           ) : (
-                            <Badge variant="destructive" className="font-bengali text-xs">বাকি</Badge>
+                            <Badge variant="destructive" className="font-bengali text-xs font-semibold"><span className="h-1.5 w-1.5 rounded-full bg-current" />বাকি</Badge>
                           )}
                         </TableCell>
                       </TableRow>
@@ -552,16 +552,16 @@ export default function PaymentManagement() {
                         <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground">
                           <span>মিল: {totalMeals}</span>
                           <span>পাওনা: ৳{totalDue.toFixed(0)}</span>
-                          {totalPaid > 0 && <span className="text-primary font-bold">জমা: ৳{totalPaid.toFixed(0)}</span>}
+                          {totalPaid > 0 && <span className="text-brand-700 font-bold">জমা: ৳{totalPaid.toFixed(0)}</span>}
                         </div>
                       </div>
                       <div className="flex items-center gap-2 shrink-0 ml-2">
                         {remaining > 0 ? (
-                          <Badge variant="destructive" className="font-bengali text-xs">৳{remaining.toFixed(0)}</Badge>
+                          <Badge variant="destructive" className="font-bengali text-xs font-semibold tabular">৳{remaining.toFixed(0)}</Badge>
                         ) : remaining < 0 ? (
-                          <Badge className="font-bengali text-xs bg-primary">+৳{Math.abs(remaining).toFixed(0)}</Badge>
+                          <Badge className="font-bengali text-xs font-semibold tabular bg-primary">+৳{Math.abs(remaining).toFixed(0)}</Badge>
                         ) : (
-                          <Badge variant="default" className="font-bengali text-xs"><Check className="h-3 w-3 mr-1" />পরিশোধ</Badge>
+                          <Badge variant="default" className="font-bengali text-xs font-semibold"><span className="h-1.5 w-1.5 rounded-full bg-current" /><Check className="h-3 w-3 mr-1" />পরিশোধ</Badge>
                         )}
                         <ChevronRight className="h-4 w-4 text-muted-foreground" />
                       </div>
@@ -577,7 +577,7 @@ export default function PaymentManagement() {
             <div className="rounded-lg border bg-card/50 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2">
-                  <History className="h-4 w-4 text-primary" />
+                  <History className="h-4 w-4 text-brand-700" />
                   <h3 className="font-bengali font-semibold text-sm">পেমেন্ট ইতিহাস</h3>
                 </div>
                 <Select value={historyMode} onValueChange={(v: any) => setHistoryMode(v)}>
@@ -635,20 +635,20 @@ export default function PaymentManagement() {
                             <div className="min-w-0 flex-1">
                               <p className="font-medium text-sm truncate font-bengali flex items-center gap-1.5">
                                 {method === 'bikash'
-                                  ? <Smartphone className="h-3 w-3 text-pink-500 shrink-0" />
-                                  : <Banknote className="h-3 w-3 text-primary shrink-0" />}
+                                  ? <Smartphone className="h-3 w-3 text-brand-600 shrink-0" />
+                                  : <Banknote className="h-3 w-3 text-brand-700 shrink-0" />}
                                 {member?.full_name || '—'}
                                 {member?.roll_number && <span className="text-xs text-muted-foreground">({member.roll_number})</span>}
                               </p>
                               <p className="text-[10px] text-muted-foreground">
                                 {format(new Date(p.created_at), 'dd MMM yyyy, hh:mm a')}
                                 {' • '}
-                                <span className={method === 'bikash' ? 'text-pink-600 font-semibold' : 'text-primary font-semibold'}>
+                                <span className={method === 'bikash' ? 'text-brand-700 font-semibold' : 'text-brand-700 font-semibold'}>
                                   {method === 'bikash' ? 'বিকাশ' : 'নগদ'}
                                 </span>
                               </p>
                             </div>
-                            <Badge className={`font-bold text-sm shrink-0 ${isMinus ? 'bg-destructive/10 text-destructive hover:bg-destructive/20 border-destructive/30' : method === 'bikash' ? 'bg-pink-500/10 text-pink-600 hover:bg-pink-500/20 border-pink-500/30' : 'bg-primary/10 text-primary hover:bg-primary/20 border-primary/30'}`}>
+                            <Badge className={`font-bold text-sm tabular shrink-0 ${isMinus ? 'bg-danger-bg text-danger hover:bg-danger-bg border-hairline' : 'bg-brand-50 text-brand-700 hover:bg-brand-100 border-hairline'}`}>
                               {isMinus ? '−' : ''}৳{Math.abs(amt).toFixed(0)}
                             </Badge>
                           </button>
@@ -665,7 +665,7 @@ export default function PaymentManagement() {
 
       {/* Detail Dialog - payment history + add/edit */}
       <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
-        <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto rounded-xl border-hairline bg-popover">
           <DialogHeader>
             <DialogTitle className="font-bengali flex items-center gap-2">
               <Wallet className="h-5 w-5" /> {detailMember?.full_name}
@@ -704,7 +704,7 @@ export default function PaymentManagement() {
                           setPendingMealSave({ userId: detailMember.user_id, oldCount: detailMeals, newCount: n, name: detailMember.full_name });
                         }
                       }}>
-                        <Check className="h-3 w-3 text-primary" />
+                        <Check className="h-3 w-3 text-brand-700" />
                       </Button>
                       <Button size="sm" variant="ghost" className="h-6 w-6 p-0" onClick={() => { setEditingMealCount(false); setMealCountInput(''); }}>
                         <X className="h-3 w-3 text-destructive" />
@@ -713,7 +713,7 @@ export default function PaymentManagement() {
                   ) : canEdit ? (
                     <button
                       type="button"
-                      className="text-sm font-bold inline-flex items-center gap-1 hover:text-primary transition-colors"
+                      className="text-sm font-bold inline-flex items-center gap-1 hover:text-brand-700 transition-colors"
                       onClick={() => { setEditingMealCount(true); setMealCountInput(String(detailMeals)); }}
                       title="মিল কাউন্ট এডিট করুন"
                     >
@@ -726,7 +726,7 @@ export default function PaymentManagement() {
                 </div>
                 <div className="rounded-lg border bg-card p-2 text-center">
                   <p className="text-[10px] text-muted-foreground font-bengali">পাওনা</p>
-                  <p className="text-sm font-bold">৳{detailDue.toFixed(0)}</p>
+                  <p className="text-sm font-bold tabular"><span className="font-normal text-ink-muted">৳</span>{detailDue.toFixed(0)}</p>
                   {extraCharge > 0 && (
                     <p className="text-[9px] text-muted-foreground font-bengali leading-tight">
                       মিল ৳{(detailMeals * mealRate).toFixed(0)} + অতিরিক্ত ৳{extraCharge.toFixed(0)}
@@ -737,7 +737,7 @@ export default function PaymentManagement() {
                   <p className="text-[10px] text-muted-foreground font-bengali">
                     {detailRemaining > 0 ? 'বাকি' : 'অতিরিক্ত'}
                   </p>
-                  <p className={`text-sm font-bold ${detailRemaining > 0 ? 'text-destructive' : 'text-primary'}`}>
+                  <p className={`text-sm font-bold tabular ${detailRemaining > 0 ? 'text-danger' : 'text-brand-700'}`}>
                     ৳{Math.abs(detailRemaining).toFixed(0)}
                   </p>
                 </div>
@@ -755,14 +755,14 @@ export default function PaymentManagement() {
                   <button
                     type="button"
                     onClick={() => setNewMethod('cash')}
-                    className={`rounded-md border p-2 text-xs font-bengali flex items-center justify-center gap-1.5 transition-all ${newMethod === 'cash' ? 'border-primary bg-primary/10 ring-2 ring-primary/30 font-bold' : 'bg-card hover:bg-secondary/40'}`}
+                    className={`rounded-md border p-2 text-xs font-bengali flex items-center justify-center gap-1.5 transition-all ${newMethod === 'cash' ? 'border-brand-700 bg-brand-50 ring-2 ring-brand-700/30 font-bold' : 'bg-card hover:bg-secondary/40'}`}
                   >
                     <Banknote className="h-4 w-4" /> নগদ (Cash)
                   </button>
                   <button
                     type="button"
                     onClick={() => setNewMethod('bikash')}
-                    className={`rounded-md border p-2 text-xs font-bengali flex items-center justify-center gap-1.5 transition-all ${newMethod === 'bikash' ? 'border-pink-500 bg-pink-500/10 ring-2 ring-pink-500/30 font-bold text-pink-600' : 'bg-card hover:bg-secondary/40'}`}
+                    className={`rounded-md border p-2 text-xs font-bengali flex items-center justify-center gap-1.5 transition-all ${newMethod === 'bikash' ? 'border-brand-700 bg-brand-50 ring-2 ring-brand-700/30 font-bold text-brand-700' : 'bg-card hover:bg-secondary/40'}`}
                   >
                     <Smartphone className="h-4 w-4" /> বিকাশ (Bikash)
                   </button>
@@ -828,7 +828,7 @@ export default function PaymentManagement() {
                               </SelectContent>
                             </Select>
                             <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => updatePayment(p.id)}>
-                              <Check className="h-4 w-4 text-primary" />
+                              <Check className="h-4 w-4 text-brand-700" />
                             </Button>
                             <Button size="sm" variant="ghost" className="h-8 w-8 p-0" onClick={() => { setEditingPaymentId(null); setEditAmount(''); }}>
                               <X className="h-4 w-4 text-destructive" />
@@ -838,10 +838,10 @@ export default function PaymentManagement() {
                           <>
                             <div className="flex items-center gap-2">
                               {(p.payment_method || 'cash') === 'bikash'
-                                ? <Smartphone className="h-4 w-4 text-pink-500 shrink-0" />
-                                : <Banknote className="h-4 w-4 text-primary shrink-0" />}
+                                ? <Smartphone className="h-4 w-4 text-brand-600 shrink-0" />
+                                : <Banknote className="h-4 w-4 text-brand-700 shrink-0" />}
                               <div>
-                                <p className={`text-sm font-bold ${Number(p.amount) < 0 ? 'text-destructive' : (p.payment_method === 'bikash' ? 'text-pink-600' : 'text-primary')}`}>
+                                <p className={`text-sm font-bold tabular ${Number(p.amount) < 0 ? 'text-danger' : 'text-brand-700'}`}>
                                   {Number(p.amount) < 0 ? '−' : ''}৳{Math.abs(Number(p.amount)).toFixed(0)}
                                   <span className="ml-1 text-[10px] font-normal text-muted-foreground font-bengali">
                                     {(p.payment_method || 'cash') === 'bikash' ? '(বিকাশ)' : '(নগদ)'}
@@ -865,7 +865,7 @@ export default function PaymentManagement() {
                               <Button
                                 size="sm"
                                 variant="ghost"
-                                className="h-8 w-8 p-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                className="h-8 w-8 p-0 text-destructive hover:bg-danger-bg hover:text-destructive"
                                 onClick={() => handleDeletePaymentClick(p.id)}
                               >
                                 <Trash2 className="h-4 w-4" />
@@ -884,15 +884,15 @@ export default function PaymentManagement() {
               <div className="grid grid-cols-3 gap-2">
                 <div className="rounded-lg bg-secondary/50 p-2 text-center">
                   <p className="text-[10px] text-muted-foreground font-bengali">মোট জমা</p>
-                  <p className="text-base font-bold text-primary">৳{detailPaid.toFixed(0)}</p>
+                  <p className="text-base font-bold tabular text-brand-700"><span className="font-normal text-ink-muted">৳</span>{detailPaid.toFixed(0)}</p>
                 </div>
-                <div className="rounded-lg bg-primary/5 border border-primary/20 p-2 text-center">
+                <div className="rounded-lg bg-brand-50 border border-hairline p-2 text-center">
                   <p className="text-[10px] text-muted-foreground font-bengali flex items-center justify-center gap-1"><Banknote className="h-3 w-3" /> নগদ</p>
-                  <p className="text-base font-bold text-primary">৳{detailCash.toFixed(0)}</p>
+                  <p className="text-base font-bold tabular text-brand-700"><span className="font-normal text-ink-muted">৳</span>{detailCash.toFixed(0)}</p>
                 </div>
-                <div className="rounded-lg bg-pink-500/5 border border-pink-500/20 p-2 text-center">
+                <div className="rounded-lg bg-brand-50 border border-hairline p-2 text-center">
                   <p className="text-[10px] text-muted-foreground font-bengali flex items-center justify-center gap-1"><Smartphone className="h-3 w-3" /> বিকাশ</p>
-                  <p className="text-base font-bold text-pink-600">৳{detailBikash.toFixed(0)}</p>
+                  <p className="text-base font-bold tabular text-brand-700"><span className="font-normal text-ink-muted">৳</span>{detailBikash.toFixed(0)}</p>
                 </div>
               </div>
 
@@ -902,13 +902,13 @@ export default function PaymentManagement() {
       </Dialog>
 
       <AlertDialog open={!!pendingMealSave} onOpenChange={(open) => { if (!open) setPendingMealSave(null); }}>
-        <AlertDialogContent>
+        <AlertDialogContent className="rounded-xl border-hairline bg-popover">
           <AlertDialogHeader>
             <AlertDialogTitle className="font-bengali">মিল কাউন্ট পরিবর্তন নিশ্চিত করুন</AlertDialogTitle>
             <AlertDialogDescription className="font-bengali">
               <span className="font-semibold">{pendingMealSave?.name}</span> এর মিল কাউন্ট{' '}
               <span className="font-bold text-destructive">{pendingMealSave?.oldCount}</span> থেকে{' '}
-              <span className="font-bold text-primary">{pendingMealSave?.newCount}</span> এ পরিবর্তন করা হবে।
+              <span className="font-bold text-brand-700">{pendingMealSave?.newCount}</span> এ পরিবর্তন করা হবে।
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -919,7 +919,7 @@ export default function PaymentManagement() {
       </AlertDialog>
 
       <AlertDialog open={!!pendingDeletePaymentId} onOpenChange={(open) => { if (!open) setPendingDeletePaymentId(null); }}>
-        <AlertDialogContent>
+        <AlertDialogContent className="rounded-xl border-hairline bg-popover">
           <AlertDialogHeader>
             <AlertDialogTitle className="font-bengali">পেমেন্ট ডিলিট নিশ্চিত করুন</AlertDialogTitle>
             <AlertDialogDescription className="font-bengali">

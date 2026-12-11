@@ -115,13 +115,13 @@ export default function FeastDayManager() {
   const configuredDatesSet = new Set(configs.map(c => c.feast_date));
 
   return (
-    <div className="space-y-6 page-enter stagger-children">
+    <div className="space-y-6">
       {/* Upcoming default feast days */}
-      <Card className="card-hover overflow-hidden">
-        <CardHeader className="bg-gradient-to-r from-orange-500/10 to-transparent">
+      <Card className="overflow-hidden">
+        <CardHeader className="">
           <CardTitle className="font-bengali flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500/10">
-              <Flame className="h-4 w-4 text-orange-500" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50">
+              <Flame className="h-4 w-4 text-brand-700" />
             </div>
             আসন্ন ডিফল্ট Feast Day (সোম ও শুক্র)
           </CardTitle>
@@ -146,11 +146,11 @@ export default function FeastDayManager() {
       </Card>
 
       {/* Add custom feast config */}
-      <Card className="holo-card card-hover overflow-hidden">
-        <CardHeader className="bg-gradient-to-r from-primary/5 to-transparent">
-          <CardTitle className="font-bengali flex items-center gap-2 gradient-text-hero">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 animate-float">
-              <Plus className="h-4 w-4 text-primary" />
+      <Card className="overflow-hidden">
+        <CardHeader className="">
+          <CardTitle className="font-bengali flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50">
+              <Plus className="h-4 w-4 text-brand-700" />
             </div>
             Feast Day কনফিগ যোগ / ওভাররাইড
           </CardTitle>
@@ -190,18 +190,18 @@ export default function FeastDayManager() {
               <Input value={newNote} onChange={e => setNewNote(e.target.value)} placeholder="বিশেষ কারণ..." className="font-bengali" />
             </div>
           </div>
-          <Button onClick={addConfig} className="font-bengali gap-1 bg-gradient-to-r from-primary to-primary/80">
+          <Button onClick={addConfig} className="font-bengali gap-1 ">
             <Plus className="h-4 w-4" /> যোগ করুন
           </Button>
         </CardContent>
       </Card>
 
       {/* Config list */}
-      <Card className="card-hover overflow-hidden">
-        <CardHeader className="bg-gradient-to-r from-primary/5 to-transparent">
+      <Card className="overflow-hidden">
+        <CardHeader className="">
           <CardTitle className="font-bengali flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
-              <Flame className="h-4 w-4 text-primary" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50">
+              <Flame className="h-4 w-4 text-brand-700" />
             </div>
             কাস্টম Feast Day কনফিগ তালিকা
             <Badge variant="outline" className="ml-auto">{configs.length}টি</Badge>
@@ -275,7 +275,7 @@ export default function FeastDayManager() {
                         {editingId === c.id ? (
                           <>
                             <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => updateConfig(c.id)}>
-                              <Check className="h-3.5 w-3.5 text-primary" />
+                              <Check className="h-3.5 w-3.5 text-brand-700" />
                             </Button>
                             <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditingId(null)}>
                               <X className="h-3.5 w-3.5" />
@@ -283,7 +283,7 @@ export default function FeastDayManager() {
                           </>
                         ) : (
                           <>
-                            <Button size="icon" variant="ghost" className="h-7 w-7 hover:bg-primary/10" onClick={() => startEditing(c)}>
+                            <Button size="icon" variant="ghost" className="h-7 w-7 hover:bg-brand-50" onClick={() => startEditing(c)}>
                               <Edit2 className="h-3.5 w-3.5" />
                             </Button>
                             <AdminDeleteConfirm
@@ -291,7 +291,7 @@ export default function FeastDayManager() {
                               description="এই feast day কনফিগ মুছে ফেলতে অ্যাডমিন পাসওয়ার্ড দিন।"
                               onConfirm={() => deleteConfig(c.id)}
                               trigger={
-                                <Button size="icon" variant="ghost" className="h-7 w-7 hover:bg-destructive/10">
+                                <Button size="icon" variant="ghost" className="h-7 w-7 hover:bg-danger-bg">
                                   <Trash2 className="h-3.5 w-3.5 text-destructive" />
                                 </Button>
                               }

@@ -14,8 +14,11 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ['Inter', 'Noto Sans Bengali', 'sans-serif'],
-        bengali: ['Noto Sans Bengali', 'sans-serif'],
+        /* Hind Siliguri — all Bengali UI text (headings + body). */
+        sans: ['Hind Siliguri', 'Inter', 'Noto Sans Bengali', 'sans-serif'],
+        bengali: ['Hind Siliguri', 'Noto Sans Bengali', 'sans-serif'],
+        /* Inter — Latin-only strings, digits, data (tabular via .font-data). */
+        data: ['Inter', 'Hind Siliguri', 'sans-serif'],
       },
       colors: {
         border: "hsl(var(--border))",
@@ -59,10 +62,29 @@ export default {
           DEFAULT: "hsl(var(--warning))",
           foreground: "hsl(var(--warning-foreground))",
         },
-        info: {
-          DEFAULT: "hsl(var(--info))",
-          foreground: "hsl(var(--info-foreground))",
+        /* Named design tokens (plan §3.2) */
+        canvas: "hsl(var(--canvas))",
+        surface: "hsl(var(--surface))",
+        sunken: "hsl(var(--sunken))",
+        "surface-3": "hsl(var(--surface-3))",
+        hairline: "hsl(var(--hairline))",
+        "border-strong": "hsl(var(--border-strong))",
+        ink: {
+          DEFAULT: "hsl(var(--ink))",
+          secondary: "hsl(var(--ink-secondary))",
+          muted: "hsl(var(--ink-muted))",
         },
+        brand: {
+          50: "hsl(var(--brand-50))",
+          100: "hsl(var(--brand-100))",
+          600: "hsl(var(--brand-600))",
+          700: "hsl(var(--brand-700))",
+          800: "hsl(var(--brand-800))",
+          DEFAULT: "hsl(var(--brand-700))",
+        },
+        "warning-bg": "hsl(var(--warning-bg))",
+        "danger-bg": "hsl(var(--danger-bg))",
+        danger: "hsl(var(--danger))",
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",
           foreground: "hsl(var(--sidebar-foreground))",
@@ -74,10 +96,21 @@ export default {
           ring: "hsl(var(--sidebar-ring))",
         },
       },
+      /* Radius scale (plan §3.4): xs 6, sm 8, md 12, lg 16, xl 20.
+         Cards 16 (rounded-lg), buttons/inputs 12 (rounded-md). */
       borderRadius: {
-        lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        xs: "6px",
+        sm: "8px",
+        md: "12px",
+        lg: "16px",
+        xl: "20px",
+      },
+      /* Shadows (light only, plan §3.4). No shadow-lg/xl on cards.
+         Dark mode elevates with surface steps + hairlines instead. */
+      boxShadow: {
+        xs: "0 1px 2px rgba(28,25,23,0.05)",
+        sm: "0 1px 3px rgba(28,25,23,0.06), 0 1px 2px rgba(28,25,23,0.04)",
+        md: "0 4px 12px -2px rgba(28,25,23,0.08)",
       },
       keyframes: {
         "accordion-down": {
@@ -96,17 +129,9 @@ export default {
           "0%": { opacity: "0", transform: "translateY(20px)" },
           "100%": { opacity: "1", transform: "translateY(0)" },
         },
-        "fade-in-down": {
-          "0%": { opacity: "0", transform: "translateY(-20px)" },
+        "fade-up": {
+          "0%": { opacity: "0", transform: "translateY(8px)" },
           "100%": { opacity: "1", transform: "translateY(0)" },
-        },
-        "fade-in-left": {
-          "0%": { opacity: "0", transform: "translateX(-20px)" },
-          "100%": { opacity: "1", transform: "translateX(0)" },
-        },
-        "fade-in-right": {
-          "0%": { opacity: "0", transform: "translateX(20px)" },
-          "100%": { opacity: "1", transform: "translateX(0)" },
         },
         "scale-in": {
           "0%": { opacity: "0", transform: "scale(0.9)" },
@@ -122,110 +147,16 @@ export default {
           "70%": { transform: "scale(0.9)" },
           "100%": { opacity: "1", transform: "scale(1)" },
         },
-        "float": {
-          "0%, 100%": { transform: "translateY(0)" },
-          "50%": { transform: "translateY(-10px)" },
-        },
-        "glow-pulse": {
-          "0%, 100%": { opacity: "0.4" },
-          "50%": { opacity: "0.8" },
-        },
-        "spin-slow": {
-          "0%": { transform: "rotate(0deg)" },
-          "100%": { transform: "rotate(360deg)" },
-        },
-        "morph": {
-          "0%, 100%": { borderRadius: "60% 40% 30% 70% / 60% 30% 70% 40%" },
-          "50%": { borderRadius: "30% 60% 70% 40% / 50% 60% 30% 60%" },
-        },
-        "gradient-shift": {
-          "0%": { backgroundPosition: "0% 50%" },
-          "50%": { backgroundPosition: "100% 50%" },
-          "100%": { backgroundPosition: "0% 50%" },
-        },
-        "text-shimmer": {
-          "0%": { backgroundPosition: "-200% center" },
-          "100%": { backgroundPosition: "200% center" },
-        },
-        "ripple": {
-          "0%": { transform: "scale(0)", opacity: "1" },
-          "100%": { transform: "scale(4)", opacity: "0" },
-        },
-        "stagger-in": {
-          "0%": { opacity: "0", transform: "translateY(15px)" },
-          "100%": { opacity: "1", transform: "translateY(0)" },
-        },
-        "aurora": {
-          "0%": { backgroundPosition: "50% 50%, 50% 50%" },
-          "50%": { backgroundPosition: "350% 50%, 350% 50%" },
-          "100%": { backgroundPosition: "50% 50%, 50% 50%" },
-        },
-        "particle-rise": {
-          "0%": { transform: "translateY(100vh) scale(0)", opacity: "0" },
-          "10%": { opacity: "1" },
-          "90%": { opacity: "1" },
-          "100%": { transform: "translateY(-10vh) scale(1)", opacity: "0" },
-        },
-        "pulse-ring": {
-          "0%": { transform: "scale(0.8)", opacity: "0.8" },
-          "50%": { transform: "scale(1.2)", opacity: "0" },
-          "100%": { transform: "scale(0.8)", opacity: "0" },
-        },
-        "rotate-3d": {
-          "0%": { transform: "perspective(1000px) rotateY(0deg) rotateX(0deg)" },
-          "25%": { transform: "perspective(1000px) rotateY(5deg) rotateX(2deg)" },
-          "50%": { transform: "perspective(1000px) rotateY(0deg) rotateX(0deg)" },
-          "75%": { transform: "perspective(1000px) rotateY(-5deg) rotateX(-2deg)" },
-          "100%": { transform: "perspective(1000px) rotateY(0deg) rotateX(0deg)" },
-        },
-        "glitch": {
-          "0%, 100%": { transform: "translate(0)" },
-          "20%": { transform: "translate(-2px, 2px)" },
-          "40%": { transform: "translate(-2px, -2px)" },
-          "60%": { transform: "translate(2px, 2px)" },
-          "80%": { transform: "translate(2px, -2px)" },
-        },
-        "typewriter": {
-          "0%": { width: "0", borderRight: "2px solid hsl(var(--primary))" },
-          "99%": { borderRight: "2px solid hsl(var(--primary))" },
-          "100%": { width: "100%", borderRight: "none" },
-        },
-        "scan-line": {
-          "0%": { top: "0%" },
-          "100%": { top: "100%" },
-        },
-        "neon-flicker": {
-          "0%, 19%, 21%, 23%, 25%, 54%, 56%, 100%": { opacity: "1", textShadow: "0 0 10px hsl(var(--primary)), 0 0 20px hsl(var(--primary)), 0 0 40px hsl(var(--primary))" },
-          "20%, 24%, 55%": { opacity: "0.6", textShadow: "none" },
-        },
       },
       animation: {
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
-        "fade-in": "fade-in 0.5s ease-out forwards",
-        "fade-in-up": "fade-in-up 0.6s ease-out forwards",
-        "fade-in-down": "fade-in-down 0.6s ease-out forwards",
-        "fade-in-left": "fade-in-left 0.6s ease-out forwards",
-        "fade-in-right": "fade-in-right 0.6s ease-out forwards",
-        "scale-in": "scale-in 0.4s ease-out forwards",
-        "slide-up": "slide-up 0.5s ease-out forwards",
-        "bounce-in": "bounce-in 0.6s ease-out forwards",
-        "float": "float 3s ease-in-out infinite",
-        "glow-pulse": "glow-pulse 2s ease-in-out infinite",
-        "spin-slow": "spin-slow 8s linear infinite",
-        "morph": "morph 8s ease-in-out infinite",
-        "gradient-shift": "gradient-shift 6s ease infinite",
-        "text-shimmer": "text-shimmer 3s ease-in-out infinite",
-        "ripple": "ripple 0.6s ease-out",
-        "stagger-in": "stagger-in 0.4s ease-out forwards",
-        "aurora": "aurora 15s ease infinite",
-        "particle-rise": "particle-rise 6s ease-in-out infinite",
-        "pulse-ring": "pulse-ring 2s ease-out infinite",
-        "rotate-3d": "rotate-3d 8s ease-in-out infinite",
-        "glitch": "glitch 0.3s ease-in-out",
-        "typewriter": "typewriter 2s steps(30) forwards",
-        "scan-line": "scan-line 3s linear infinite",
-        "neon-flicker": "neon-flicker 2s infinite",
+        "fade-in": "fade-in 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards",
+        "fade-in-up": "fade-in-up 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards",
+        "fade-up": "fade-up 300ms cubic-bezier(0.22, 1, 0.36, 1) both",
+        "scale-in": "scale-in 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards",
+        "slide-up": "slide-up 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards",
+        "bounce-in": "bounce-in 300ms cubic-bezier(0.22, 1, 0.36, 1) forwards",
       },
     },
   },

@@ -57,10 +57,10 @@ export default function AutoCarryControl() {
   };
 
   return (
-    <Card className="holo-card animate-fade-in-up overflow-hidden">
+    <Card className="animate-fade-up overflow-hidden">
       <CardHeader>
-        <CardTitle className="font-bengali flex items-center gap-2 gradient-text-hero">
-          <RefreshCw className="h-5 w-5 text-primary animate-spin-slow" /> Auto Carry নিয়ন্ত্রণ
+        <CardTitle className="font-bengali flex items-center gap-2">
+          <RefreshCw className="h-5 w-5 text-brand-700" /> Auto Carry নিয়ন্ত্রণ
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -82,7 +82,7 @@ export default function AutoCarryControl() {
           </Button>
         </div>
 
-        <div className="rounded-lg border overflow-auto card-shine">
+        <div className="rounded-lg border overflow-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -96,15 +96,15 @@ export default function AutoCarryControl() {
             </TableHeader>
             <TableBody>
               {logs.map((log, i) => (
-                <TableRow key={log.id} className="animate-fade-in transition-all duration-300 hover:bg-primary/5" style={{ animationDelay: `${i * 0.05}s` }}>
-                  <TableCell className="text-xs">
+                <TableRow key={log.id} className="transition-colors hover:bg-brand-50/50 dark:hover:bg-white/[0.04]">
+                  <TableCell className="text-xs tabular">
                     {format(new Date(log.created_at), 'dd/MM HH:mm')}
                   </TableCell>
                   <TableCell className="text-center text-xs">
                     {format(new Date(log.source_date), 'dd/MM')} → {format(new Date(log.target_date), 'dd/MM')}
                   </TableCell>
-                  <TableCell className="text-center font-bold text-primary">{log.inserted_count}</TableCell>
-                  <TableCell className="text-center">{log.updated_count}</TableCell>
+                  <TableCell className="text-center font-bold tabular text-brand-700">{log.inserted_count}</TableCell>
+                  <TableCell className="text-center tabular">{log.updated_count}</TableCell>
                   <TableCell className="text-center text-muted-foreground">{log.skipped_count}</TableCell>
                   <TableCell className="text-center">
                     <Badge variant={log.triggered_by === 'manual' ? 'default' : 'outline'} className="text-xs">

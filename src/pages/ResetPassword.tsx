@@ -6,8 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
-import { KeyRound, Loader2, Eye, EyeOff } from 'lucide-react';
-import CampusBackdrop from '@/components/meal/CampusBackdrop';
+import { KeyRound, Eye, EyeOff } from 'lucide-react';
 
 export default function ResetPassword() {
   const [password, setPassword] = useState('');
@@ -80,38 +79,35 @@ export default function ResetPassword() {
 
   if (status === 'checking') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background p-4 relative">
-      <CampusBackdrop />
-        <Card className="relative z-10 w-full max-w-md text-center">
-          <CardContent className="pt-6 flex flex-col items-center gap-3">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            <p className="text-muted-foreground font-bengali">লিংক যাচাই করা হচ্ছে...</p>
-          </CardContent>
-        </Card>
+      <div className="min-h-screen flex items-center justify-center bg-canvas p-4">
+        <div className="w-full max-w-md rounded-lg border border-hairline bg-surface p-6 shadow-sm" role="status">
+          <div className="flex flex-col items-center gap-3">
+            <div className="skeleton h-8 w-8 rounded-full" />
+            <div className="skeleton h-4 w-48" />
+            <div className="skeleton h-4 w-32" />
+            <span className="sr-only">লিংক যাচাই করা হচ্ছে...</span>
+          </div>
+        </div>
       </div>
     );
   }
 
   if (status === 'invalid') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background p-4 relative">
-      <CampusBackdrop />
-        <Card className="relative z-10 w-full max-w-md text-center">
-          <CardContent className="pt-6">
-            <p className="text-muted-foreground font-bengali">অবৈধ বা মেয়াদোত্তীর্ণ লিংক। অনুগ্রহ করে আবার পাসওয়ার্ড রিসেট করুন।</p>
-            <Button className="mt-4 font-bengali" onClick={() => navigate('/auth')}>লগইনে ফিরে যান</Button>
-          </CardContent>
-        </Card>
+      <div className="min-h-screen flex items-center justify-center bg-canvas p-4">
+        <div className="w-full max-w-md rounded-lg border border-hairline bg-surface p-6 text-center shadow-sm">
+          <p className="text-ink-secondary font-bengali">অবৈধ বা মেয়াদোত্তীর্ণ লিংক। অনুগ্রহ করে আবার পাসওয়ার্ড রিসেট করুন।</p>
+          <Button className="mt-4 font-bengali" onClick={() => navigate('/auth')}>লগইনে ফিরে যান</Button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4 relative">
-      <CampusBackdrop />
-      <Card className="relative z-10 w-full max-w-md">
+    <div className="min-h-screen flex items-center justify-center bg-canvas p-4">
+      <Card className="w-full max-w-md rounded-lg border-hairline bg-surface shadow-sm">
         <CardHeader className="text-center">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-xl bg-primary">
+          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-md bg-brand-700">
             <KeyRound className="h-7 w-7 text-primary-foreground" />
           </div>
           <CardTitle className="text-xl font-bold font-bengali">নতুন পাসওয়ার্ড সেট করুন</CardTitle>
@@ -128,7 +124,7 @@ export default function ResetPassword() {
                   onChange={e => setPassword(e.target.value)}
                   required
                   minLength={6}
-                  className="pr-10"
+                  className="pr-10 h-12 rounded-md bg-sunken"
                 />
                 <button
                   type="button"
@@ -148,7 +144,7 @@ export default function ResetPassword() {
                   onChange={e => setConfirmPassword(e.target.value)}
                   required
                   minLength={6}
-                  className="pr-10"
+                  className="pr-10 h-12 rounded-md bg-sunken"
                 />
                 <button
                   type="button"
@@ -159,7 +155,7 @@ export default function ResetPassword() {
                 </button>
               </div>
             </div>
-            <Button type="submit" className="w-full font-bengali" disabled={loading}>
+            <Button type="submit" className="w-full font-bengali h-12 rounded-md bg-brand-700 text-primary-foreground hover:bg-brand-800" disabled={loading}>
               {loading ? 'লোড হচ্ছে...' : 'পাসওয়ার্ড পরিবর্তন করুন'}
             </Button>
           </form>

@@ -254,11 +254,11 @@ export default function MemberManagement() {
   });
 
   return (
-    <Card className="holo-card animate-fade-in-up overflow-hidden">
+    <Card className="animate-fade-up overflow-hidden">
       <CardHeader>
         <div className="flex items-center justify-between flex-wrap gap-2">
-          <CardTitle className="font-bengali flex items-center gap-2 gradient-text-hero">
-            <Users className="h-5 w-5 text-primary animate-float" /> সদস্য তালিকা ({filtered.length})
+          <CardTitle className="font-bengali flex items-center gap-2">
+            <Users className="h-5 w-5 text-brand-700" /> সদস্য তালিকা ({filtered.length})
           </CardTitle>
           <div className="flex gap-2">
             <Dialog open={addOpen} onOpenChange={setAddOpen}>
@@ -267,7 +267,7 @@ export default function MemberManagement() {
                   <Plus className="h-4 w-4" /> সদস্য যোগ করুন
                 </Button>
               </DialogTrigger>
-              <DialogContent>
+              <DialogContent className="rounded-xl border-hairline bg-popover">
                 <DialogHeader>
                   <DialogTitle className="font-bengali">নতুন সদস্য যোগ করুন</DialogTitle>
                   <DialogDescription className="font-bengali">সদস্যের তথ্য দিন</DialogDescription>
@@ -355,7 +355,7 @@ export default function MemberManagement() {
           </Select>
         </div>
 
-        <div className="rounded-lg border overflow-auto card-shine">
+        <div className="rounded-lg border overflow-auto">
           <Table>
             <TableHeader>
               <TableRow>
@@ -369,11 +369,11 @@ export default function MemberManagement() {
             </TableHeader>
             <TableBody>
               {filtered.map((m, i) => (
-                <TableRow key={m.id} className="animate-fade-in transition-all duration-300 hover:bg-primary/5" style={{ animationDelay: `${i * 0.03}s` }}>
-                  <TableCell className="font-medium">{m.full_name}</TableCell>
+                <TableRow key={m.id} className="h-[52px] transition-colors hover:bg-brand-50/50 dark:hover:bg-white/[0.04]">
+                  <TableCell className="text-sm font-semibold text-ink">{m.full_name}</TableCell>
                   <TableCell><Badge variant="outline">{m.year}</Badge></TableCell>
                   <TableCell className="font-bengali">{m.gender === 'male' ? 'ছেলে' : 'মেয়ে'}</TableCell>
-                  <TableCell>{m.roll_number || '—'}</TableCell>
+                  <TableCell className="text-sm tabular">{m.roll_number || '—'}</TableCell>
                   <TableCell>
                     {(m.user_roles || []).map((r: any) => (
                       <Badge key={r.role} variant={r.role === 'meal_manager' ? 'default' : 'secondary'} className="mr-1">
@@ -383,10 +383,10 @@ export default function MemberManagement() {
                   </TableCell>
                   <TableCell>
                     <div className="flex gap-1">
-                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditDialog(m)} title="সম্পাদনা">
+                      <Button variant="ghost" size="icon" className="h-11 w-11 sm:h-8 sm:w-8" onClick={() => openEditDialog(m)} title="সম্পাদনা">
                         <Pencil className="h-4 w-4" />
                       </Button>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:text-primary" onClick={() => openResetDialog(m)} title="পাসওয়ার্ড রিসেট">
+                      <Button variant="ghost" size="icon" className="h-11 w-11 sm:h-8 sm:w-8 text-brand-700 hover:text-brand-700" onClick={() => openResetDialog(m)} title="পাসওয়ার্ড রিসেট">
                         <KeyRound className="h-4 w-4" />
                       </Button>
                       <AdminDeleteConfirm
@@ -394,7 +394,7 @@ export default function MemberManagement() {
                         description={`${m.full_name}-কে সদস্য তালিকা থেকে সরাতে অ্যাডমিন পাসওয়ার্ড দিন।`}
                         onConfirm={() => handleDeleteMember(m)}
                         trigger={
-                          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive" title="সরান">
+                          <Button variant="ghost" size="icon" className="h-11 w-11 sm:h-8 sm:w-8 text-destructive hover:text-destructive" title="সরান">
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         }
@@ -410,10 +410,10 @@ export default function MemberManagement() {
 
       {/* Edit Member Dialog */}
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent>
+        <DialogContent className="rounded-xl border-hairline bg-popover">
           <DialogHeader>
             <DialogTitle className="font-bengali flex items-center gap-2">
-              <Pencil className="h-5 w-5 text-primary" /> সদস্য তথ্য সম্পাদনা
+              <Pencil className="h-5 w-5 text-brand-700" /> সদস্য তথ্য সম্পাদনা
             </DialogTitle>
             <DialogDescription className="font-bengali">সদস্যের তথ্য ও ঐচ্ছিক পাসওয়ার্ড পরিবর্তন করুন</DialogDescription>
           </DialogHeader>
@@ -452,7 +452,7 @@ export default function MemberManagement() {
               <Label className="font-bengali">রোল নম্বর</Label>
               <Input value={editRoll} onChange={e => setEditRoll(e.target.value)} placeholder="ঐচ্ছিক" />
             </div>
-            <div className="pt-2 border-t border-border/40">
+            <div className="pt-2 border-t border-hairline">
               <Label className="font-bengali flex items-center justify-between text-xs text-muted-foreground">
                 <span>নতুন পাসওয়ার্ড দিন (ঐচ্ছিক)</span>
                 <span className="text-[10px]">অপরিবর্তিত রাখতে খালি রাখুন</span>
@@ -487,10 +487,10 @@ export default function MemberManagement() {
 
       {/* Reset Password Dialog */}
       <Dialog open={resetOpen} onOpenChange={setResetOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-md rounded-xl border-hairline bg-popover">
           <DialogHeader>
             <DialogTitle className="font-bengali flex items-center gap-2">
-              <KeyRound className="h-5 w-5 text-primary" /> পাসওয়ার্ড রিসেট ও পরিবর্তন
+              <KeyRound className="h-5 w-5 text-brand-700" /> পাসওয়ার্ড রিসেট ও পরিবর্তন
             </DialogTitle>
             <DialogDescription className="font-bengali">
               {resetMember?.full_name}-এর অ্যাকাউন্টের জন্য পাসওয়ার্ড সেট করুন
@@ -498,20 +498,20 @@ export default function MemberManagement() {
           </DialogHeader>
 
           {resetSuccessData ? (
-            <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4 space-y-3 animate-fade-in text-center my-2">
-              <div className="flex items-center justify-center gap-2 text-emerald-600 dark:text-emerald-400 font-semibold font-bengali">
+            <div className="bg-brand-50 border border-hairline rounded-xl p-4 space-y-3 text-center my-2">
+              <div className="flex items-center justify-center gap-2 text-brand-700 font-semibold font-bengali">
                 <Check className="h-5 w-5" /> পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে!
               </div>
               <p className="text-xs text-muted-foreground font-bengali">
                 <strong>{resetSuccessData.memberName}</strong>-এর জন্য নতুন পাসওয়ার্ড:
               </p>
-              <div className="font-mono text-xl font-bold bg-background/90 text-primary border border-primary/30 py-1.5 px-4 rounded-lg inline-block tracking-wider shadow-inner">
+              <div className="font-data text-xl font-bold bg-surface text-brand-700 border border-hairline py-1.5 px-4 rounded-lg inline-block tracking-wider">
                 {resetSuccessData.password}
               </div>
               <div className="pt-2">
                 <Button
                   type="button"
-                  className="w-full font-bengali gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-md"
+                  className="w-full font-bengali gap-2 "
                   onClick={() => {
                     const msg = `প্রিয় ${resetSuccessData.memberName},\nআপনার SMC Meal Mate অ্যাকাউন্টের পাসওয়ার্ড রিসেট করা হয়েছে।\n🔑 নতুন পাসওয়ার্ড: ${resetSuccessData.password}\n🌐 লগইন লিঙ্ক: ${window.location.origin}/auth`;
                     navigator.clipboard.writeText(msg);
@@ -525,9 +525,9 @@ export default function MemberManagement() {
           ) : (
             <div className="space-y-4 my-1">
               {/* Member Quick Info */}
-              <div className="bg-muted/40 p-3 rounded-xl border border-border/50 flex items-center justify-between text-xs">
+              <div className="bg-muted/40 p-3 rounded-xl border border-hairline flex items-center justify-between text-xs">
                 <div className="flex items-center gap-2">
-                  <User className="h-4 w-4 text-primary" />
+                  <User className="h-4 w-4 text-brand-700" />
                   <span className="font-semibold">{resetMember?.full_name}</span>
                 </div>
                 <div className="flex items-center gap-2 text-muted-foreground">
@@ -544,7 +544,7 @@ export default function MemberManagement() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="font-mono text-xs flex-1 h-8 bg-background/60"
+                    className="font-data text-xs flex-1 h-8 bg-surface"
                     onClick={() => handleQuickPassword('123456')}
                   >
                     123456
@@ -553,10 +553,10 @@ export default function MemberManagement() {
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="font-bengali text-xs flex-1 h-8 gap-1 bg-background/60"
+                    className="font-bengali text-xs flex-1 h-8 gap-1 bg-surface"
                     onClick={() => handleQuickPassword('random')}
                   >
-                    <Sparkles className="h-3 w-3 text-amber-500" /> র্যান্ডম পিন
+                    <Sparkles className="h-3 w-3 text-warning" /> র্যান্ডম পিন
                   </Button>
                 </div>
               </div>
@@ -614,7 +614,7 @@ export default function MemberManagement() {
               <Button
                 onClick={handleResetPassword}
                 disabled={resetLoading || resetPassword.length < 6}
-                className="font-bengali gap-1.5 bg-gradient-to-r from-primary to-info"
+                className="font-bengali gap-1.5 "
               >
                 <KeyRound className="h-4 w-4" />
                 {resetLoading ? 'পরিবর্তন হচ্ছে...' : 'পাসওয়ার্ড সেট করুন'}

@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { format, addDays, getDay } from 'date-fns';
-import { Utensils, Sun, Moon, Users, Calendar, Search, Plus, Minus, Edit2, RefreshCw } from 'lucide-react';
+import { Calendar, Search, Plus, Minus, Edit2, RefreshCw } from 'lucide-react';
 import { fetchResolvedMealMonth, getMealMonthDateRange, getMonthAccess, findMonthForDate } from '@/lib/mealMonth';
 import { sortByRoll } from '@/lib/sortMembers';
 import { getExtraMealEquivalent, isDefaultFeastDay } from '@/lib/feastDay';
@@ -324,11 +324,11 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
   };
 
   return (
-    <div className="space-y-6 page-enter">
-      <h2 className="text-xl font-bold font-bengali gradient-text-hero inline-block">সারসংক্ষেপ</h2>
+    <div className="space-y-6 animate-fade-up">
+      <h2 className="text-xl font-bold font-bengali text-ink">সারসংক্ষেপ</h2>
 
       <div className="flex items-center gap-3 flex-wrap">
-        <Calendar className="h-5 w-5 text-primary" />
+        <Calendar className="h-5 w-5 text-brand-700" />
         <Input type="date" value={selectedDate} onChange={e => setSelectedDate(e.target.value)} min={ownDateRange?.min} max={ownDateRange?.max} className="w-auto min-h-[44px]" />
         <Badge variant="outline" className="font-bengali">{format(new Date(selectedDate), 'dd MMMM yyyy')}</Badge>
         {isFeastDay(selectedDate) && <Badge variant="destructive" className="font-bengali">Feast Day</Badge>}
@@ -346,49 +346,42 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
         )}
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 stagger-children">
-        <Card className="card-hover card-shine overflow-hidden group">
-          <CardContent className="pt-6 text-center">
-            <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-accent/10 transition-all duration-500 group-hover:scale-110 group-hover:shadow-lg group-hover:shadow-accent/20">
-              <Sun className="h-6 w-6 text-accent transition-transform group-hover:rotate-45 duration-500" />
-            </div>
-            <p className="text-3xl font-bold stat-number">{stats.totalLunch}</p>
-            <p className="text-sm text-muted-foreground font-bengali">লাঞ্চ ({format(new Date(selectedDate), 'dd/MM')})</p>
+      {/* Stripe-pattern KPIs: big number / small label / one delta line */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
+        <Card className="border-hairline shadow-xs">
+          <CardContent className="p-4 sm:p-5">
+            <p className="text-3xl font-bold tabular">{stats.totalLunch}</p>
+            <p className="mt-1 text-[13px] font-medium text-ink-secondary font-bengali">লাঞ্চ ({format(new Date(selectedDate), 'dd/MM')})</p>
+            <p className="mt-0.5 text-xs text-ink-muted font-bengali">সদস্যের {stats.totalMembers > 0 ? Math.round((stats.totalLunch / stats.totalMembers) * 100) : 0}%</p>
           </CardContent>
         </Card>
-        <Card className="card-hover card-shine overflow-hidden group">
-          <CardContent className="pt-6 text-center">
-            <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-info/10 transition-all duration-500 group-hover:scale-110 group-hover:shadow-lg group-hover:shadow-info/20">
-              <Moon className="h-6 w-6 text-info transition-transform group-hover:-rotate-12 duration-500" />
-            </div>
-            <p className="text-3xl font-bold stat-number" style={{ animationDelay: '0.1s' }}>{stats.totalDinner}</p>
-            <p className="text-sm text-muted-foreground font-bengali">ডিনার ({format(new Date(selectedDate), 'dd/MM')})</p>
+        <Card className="border-hairline shadow-xs">
+          <CardContent className="p-4 sm:p-5">
+            <p className="text-3xl font-bold tabular">{stats.totalDinner}</p>
+            <p className="mt-1 text-[13px] font-medium text-ink-secondary font-bengali">ডিনার ({format(new Date(selectedDate), 'dd/MM')})</p>
+            <p className="mt-0.5 text-xs text-ink-muted font-bengali">সদস্যের {stats.totalMembers > 0 ? Math.round((stats.totalDinner / stats.totalMembers) * 100) : 0}%</p>
           </CardContent>
         </Card>
-        <Card className="card-hover card-shine overflow-hidden group">
-          <CardContent className="pt-6 text-center">
-            <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-warning/10 transition-all duration-500 group-hover:scale-110 group-hover:shadow-lg group-hover:shadow-warning/20">
-              <Utensils className="h-6 w-6 text-warning transition-transform group-hover:scale-125 duration-500" />
-            </div>
-            <p className="text-3xl font-bold stat-number" style={{ animationDelay: '0.2s' }}>{stats.monthTotalMeals}</p>
-            <p className="text-sm text-muted-foreground font-bengali">এই মাসে মোট মিল</p>
+        <Card className="border-hairline shadow-xs">
+          <CardContent className="p-4 sm:p-5">
+            <p className="text-3xl font-bold tabular">{stats.monthTotalMeals}</p>
+            <p className="mt-1 text-[13px] font-medium text-ink-secondary font-bengali">এই মাসে মোট মিল</p>
+            <p className="mt-0.5 text-xs text-ink-muted font-bengali">নিয়মিত + এক্সট্রা মিল</p>
           </CardContent>
         </Card>
-        <Card className="card-hover card-shine overflow-hidden group">
-          <CardContent className="pt-6 text-center">
-            <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 transition-all duration-500 group-hover:scale-110 group-hover:shadow-lg group-hover:shadow-primary/20">
-              <Users className="h-6 w-6 text-primary transition-transform group-hover:scale-110 duration-500" />
-            </div>
-            <p className="text-3xl font-bold stat-number" style={{ animationDelay: '0.3s' }}>{stats.totalMembers}</p>
-            <p className="text-sm text-muted-foreground font-bengali">মোট সদস্য</p>
+        <Card className="border-hairline shadow-xs">
+          <CardContent className="p-4 sm:p-5">
+            <p className="text-3xl font-bold tabular">{stats.totalMembers}</p>
+            <p className="mt-1 text-[13px] font-medium text-ink-secondary font-bengali">মোট সদস্য</p>
+            <p className="mt-0.5 text-xs text-ink-muted font-bengali">সক্রিয় প্রোফাইল</p>
           </CardContent>
         </Card>
       </div>
 
       {inScope ? (
-      <Card className="holo-card animate-fade-in-up overflow-hidden">
+      <Card className="border-hairline shadow-xs animate-fade-up overflow-hidden">
         <CardHeader>
-          <CardTitle className="font-bengali text-lg">
+          <CardTitle className="font-bengali text-lg text-ink">
             {format(new Date(selectedDate), 'dd MMMM yyyy')} — সদস্যদের মিল
           </CardTitle>
           {canEdit && (
@@ -405,11 +398,9 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
               (one smooth scroll, no fight with the page). The box only
               scrolls sideways for the wide table. Desktop keeps the
               capped inner scroll so the long member list stays compact. */}
-          <div className="smooth-scroll-box rounded-lg border overflow-x-auto sm:overflow-auto sm:max-h-[500px]">
+          <div className="smooth-scroll-box rounded-lg border border-hairline overflow-x-auto sm:overflow-auto sm:max-h-[500px]">
             <Table className="min-w-[640px]">
-              {/* Sticky header is desktop-only: on phones the header scrolls
-                  away with the table, so it can never trap a touch scroll. */}
-              <TableHeader className="sm:[&_th]:sticky sm:[&_th]:top-0 [&_th]:z-10 [&_th]:bg-white dark:[&_th]:bg-slate-900">
+              <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-sunken">
                 <TableRow>
                   <TableHead className="font-bengali">নাম</TableHead>
                   <TableHead className="font-bengali text-center">Batch</TableHead>
@@ -435,10 +426,11 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
                   const dinnerOptionLabels = parseOptionLabels(meal?.dinner_extra_option);
 
                   return (
-                    <TableRow key={p.user_id} className="h-14 transition-all duration-300 hover:bg-primary/5 animate-fade-in" style={{ animationDelay: `${filteredProfiles.indexOf(p) * 0.02}s` }}>
+                    <TableRow key={p.user_id} className="h-[52px] transition-colors hover:bg-brand-50/50 dark:hover:bg-white/[0.04]">
                       <TableCell className="font-bengali text-sm">
                         <div className="space-y-1">
-                          <p>{p.full_name}</p>
+                          <p className="text-sm font-semibold text-ink">{p.full_name}</p>
+                          {p.roll_number && <p className="text-xs text-ink-muted tabular">রোল {p.roll_number}</p>}
                           {canEdit ? (
                             <Popover>
                               <PopoverTrigger asChild>
@@ -470,7 +462,7 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
                               {lunchOptionLabels.map((label, idx) => (
                                 <span
                                   key={`l-${p.user_id}-${idx}`}
-                                  className="inline-flex items-center rounded-full border border-border bg-secondary px-2 py-0.5 text-[10px] text-secondary-foreground"
+                                  className="inline-flex items-center rounded-full border border-hairline bg-secondary px-2 py-0.5 text-[10px] text-secondary-foreground"
                                 >
                                   {label}
                                 </span>
@@ -480,7 +472,7 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
                         </div>
                       </TableCell>
 
-                      <TableCell className="text-center text-xs">{p.year}</TableCell>
+                      <TableCell className="text-center text-sm tabular">{p.year}</TableCell>
 
                       <TableCell className="text-center">
                         {canEdit ? (
@@ -491,12 +483,12 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
                               className="scale-125 touch-manipulation"
                               aria-label={`লাঞ্চ ${meal?.lunch ? 'বন্ধ করুন' : 'চালু করুন'}`}
                             />
-                            <span className={`text-[10px] leading-none font-bengali font-semibold ${meal?.lunch ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}>
+                            <span className={`text-[10px] leading-none font-bengali font-semibold ${meal?.lunch ? 'text-brand-700' : 'text-muted-foreground'}`}>
                               {meal?.lunch ? 'চালু' : 'বন্ধ'}
                             </span>
                           </div>
                         ) : (
-                          <span className="inline-flex min-w-6 items-center justify-center rounded-full border border-border px-2 py-0.5 text-xs text-foreground">
+                          <span className="inline-flex min-w-6 items-center justify-center rounded-full border border-hairline px-2 py-0.5 text-xs tabular text-foreground">
                             {meal?.lunch ? 'L' : '—'}
                           </span>
                         )}
@@ -511,12 +503,12 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
                               className="scale-125 touch-manipulation"
                               aria-label={`ডিনার ${meal?.dinner ? 'বন্ধ করুন' : 'চালু করুন'}`}
                             />
-                            <span className={`text-[10px] leading-none font-bengali font-semibold ${meal?.dinner ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}>
+                            <span className={`text-[10px] leading-none font-bengali font-semibold ${meal?.dinner ? 'text-brand-700' : 'text-muted-foreground'}`}>
                               {meal?.dinner ? 'চালু' : 'বন্ধ'}
                             </span>
                           </div>
                         ) : (
-                          <span className="inline-flex min-w-6 items-center justify-center rounded-full border border-border px-2 py-0.5 text-xs text-foreground">
+                          <span className="inline-flex min-w-6 items-center justify-center rounded-full border border-hairline px-2 py-0.5 text-xs tabular text-foreground">
                             {meal?.dinner ? 'D' : '—'}
                           </span>
                         )}
@@ -530,7 +522,7 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
                                 <Button size="icon" variant="ghost" className="h-11 w-11 sm:h-7 sm:w-7" onClick={() => updateExtraQuantity(lunchExtras[0].id, lunchExtras[0].quantity - 1)}>
                                   <Minus className="h-3 w-3" />
                                 </Button>
-                                <span className="text-sm font-medium w-5 text-center">{extraLunchQty}</span>
+                                <span className="text-sm font-medium tabular w-5 text-center">{extraLunchQty}</span>
                                 <Button size="icon" variant="ghost" className="h-11 w-11 sm:h-7 sm:w-7" onClick={() => updateExtraQuantity(lunchExtras[0].id, lunchExtras[0].quantity + 1)}>
                                   <Plus className="h-3 w-3" />
                                 </Button>
@@ -542,7 +534,7 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
                             )}
                           </div>
                         ) : (
-                          <span className="text-xs text-muted-foreground">{extraLunchQty > 0 ? `+${extraLunchQty}` : '—'}</span>
+                          <span className="text-xs tabular text-muted-foreground">{extraLunchQty > 0 ? `+${extraLunchQty}` : '—'}</span>
                         )}
                       </TableCell>
 
@@ -554,7 +546,7 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
                                 <Button size="icon" variant="ghost" className="h-11 w-11 sm:h-7 sm:w-7" onClick={() => updateExtraQuantity(dinnerExtras[0].id, dinnerExtras[0].quantity - 1)}>
                                   <Minus className="h-3 w-3" />
                                 </Button>
-                                <span className="text-sm font-medium w-5 text-center">{extraDinnerQty}</span>
+                                <span className="text-sm font-medium tabular w-5 text-center">{extraDinnerQty}</span>
                                 <Button size="icon" variant="ghost" className="h-11 w-11 sm:h-7 sm:w-7" onClick={() => updateExtraQuantity(dinnerExtras[0].id, dinnerExtras[0].quantity + 1)}>
                                   <Plus className="h-3 w-3" />
                                 </Button>
@@ -566,12 +558,13 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
                             )}
                           </div>
                         ) : (
-                          <span className="text-xs text-muted-foreground">{extraDinnerQty > 0 ? `+${extraDinnerQty}` : '—'}</span>
+                          <span className="text-xs tabular text-muted-foreground">{extraDinnerQty > 0 ? `+${extraDinnerQty}` : '—'}</span>
                         )}
                       </TableCell>
 
                       <TableCell className="text-center">
-                        <span className={`inline-flex min-w-8 items-center justify-center rounded-full border px-2 py-0.5 text-xs ${totalMeals > 0 ? 'border-primary/40 bg-primary/15 text-primary' : 'border-border bg-muted text-muted-foreground'}`}>
+                        <span className={`inline-flex min-w-8 items-center justify-center gap-1.5 rounded-full border border-hairline px-2 py-0.5 text-xs font-semibold tabular ${totalMeals > 0 ? 'bg-brand-50 text-brand-700' : 'bg-sunken text-ink-muted'}`}>
+                          <span className={`h-1.5 w-1.5 rounded-full ${totalMeals > 0 ? 'bg-brand-600' : 'bg-ink-muted'}`} />
                           {totalMeals}
                         </span>
                       </TableCell>
@@ -584,7 +577,7 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
         </CardContent>
       </Card>
       ) : (
-        <Card className="holo-card animate-fade-in-up overflow-hidden">
+        <Card className="border-hairline shadow-xs animate-fade-up overflow-hidden">
           <CardContent className="py-10 text-center">
             <p className="font-bengali text-muted-foreground">এই তারিখটি আপনার পরিচালিত মাসের মধ্যে নয়।</p>
           </CardContent>

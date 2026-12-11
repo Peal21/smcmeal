@@ -67,7 +67,7 @@ export default function AdminDeleteConfirm({
         {trigger}
       </div>
       <AlertDialog open={open} onOpenChange={(v) => { setOpen(v); if (!v) setPassword(''); }}>
-        <AlertDialogContent>
+        <AlertDialogContent className="rounded-xl border-hairline bg-popover">
           <AlertDialogHeader>
             <AlertDialogTitle className="font-bengali flex items-center gap-2">
               <ShieldAlert className="h-5 w-5 text-destructive" />

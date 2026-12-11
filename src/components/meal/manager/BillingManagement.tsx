@@ -282,10 +282,10 @@ export default function BillingManagement() {
 
   return (
     <>
-    <Card className="holo-card animate-fade-in-up overflow-hidden">
+    <Card className="animate-fade-up overflow-hidden">
       <CardHeader>
-        <CardTitle className="font-bengali flex items-center gap-2 gradient-text-hero">
-          <Calculator className="h-5 w-5 text-primary animate-float" /> মাসিক হিসাব
+        <CardTitle className="font-bengali flex items-center gap-2">
+          <Calculator className="h-5 w-5 text-brand-700" /> মাসিক হিসাব
         </CardTitle>
         <div className="mt-2">
           <Select value={selectedMonthId} onValueChange={setSelectedMonthId}>
@@ -355,7 +355,7 @@ export default function BillingManagement() {
                 const hasPrevMonth = !!prevMonthData?.month && (!isOnlyHistoricalManager || prevMonthData.month.manager_user_id === user?.id);
 
                 return (
-                  <Card key={m.user_id} className="cursor-pointer card-hover card-shine transition-all duration-500 hover:shadow-xl hover:shadow-primary/10" onClick={() => setSelectedUserId(m.user_id)}>
+                  <Card key={m.user_id} className="cursor-pointer border-hairline transition-colors hover:border-border-strong" onClick={() => setSelectedUserId(m.user_id)}>
                     <CardContent className="p-3 sm:p-4">
                       {/* Header */}
                       <div className="flex items-center justify-between mb-2">
@@ -376,29 +376,29 @@ export default function BillingManagement() {
                             <div className="space-y-0.5 text-xs font-bengali">
                               <div className="flex justify-between">
                                 <span>মিল:</span>
-                                <span className="font-bold">{prevMeals}</span>
+                                <span className="font-bold tabular">{prevMeals}</span>
                               </div>
                               {prevRate > 0 && (
                                 <>
                                   <div className="flex justify-between">
                                     <span>রেট:</span>
-                                    <span>৳{prevRate.toFixed(0)}</span>
+                                    <span className="tabular"><span className="text-ink-muted">৳</span>{prevRate.toFixed(0)}</span>
                                   </div>
                                   <div className="flex justify-between">
                                     <span>খরচ:</span>
-                                    <span>৳{prevCost.toFixed(0)}</span>
+                                    <span className="tabular"><span className="text-ink-muted">৳</span>{prevCost.toFixed(0)}</span>
                                   </div>
                                 </>
                               )}
                               <div className="flex justify-between">
                                 <span>জমা:</span>
-                                <span className="text-primary font-bold">৳{prevPaid.toFixed(0)}</span>
+                                <span className="text-brand-700 font-bold tabular"><span className="font-normal text-ink-muted">৳</span>{prevPaid.toFixed(0)}</span>
                               </div>
                               <Separator className="my-1" />
                               <div className="flex justify-between font-bold">
                                 <span>{prevBalance >= 0 ? 'পাবে:' : 'বকেয়া:'}</span>
-                                <span className={prevBalance >= 0 ? 'text-primary' : 'text-destructive'}>
-                                  ৳{Math.abs(prevBalance).toFixed(0)}
+                                <span className={prevBalance >= 0 ? 'text-brand-700 tabular' : 'text-danger tabular'}>
+                                  <span className="font-normal text-ink-muted">৳</span>{Math.abs(prevBalance).toFixed(0)}
                                 </span>
                               </div>
                             </div>
@@ -434,7 +434,7 @@ export default function BillingManagement() {
                                     />
                                     <button
                                       type="button"
-                                      className="text-primary hover:text-primary/80"
+                                      className="text-brand-700 hover:text-brand-700"
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         const n = parseInt(editMealCount) || 0;
@@ -457,7 +457,7 @@ export default function BillingManagement() {
                                   <>
                                     {userMeals}
                                     {canEdit && (
-                                      <button type="button" className="text-muted-foreground hover:text-primary" onClick={(e) => { e.stopPropagation(); setEditingMealUserId(m.user_id); setEditMealCount(String(userMeals)); }}>
+                                      <button type="button" className="text-muted-foreground hover:text-brand-700" onClick={(e) => { e.stopPropagation(); setEditingMealUserId(m.user_id); setEditMealCount(String(userMeals)); }}>
                                         <Edit2 className="h-2.5 w-2.5" />
                                       </button>
                                     )}
@@ -468,12 +468,12 @@ export default function BillingManagement() {
                             {mealRate > 0 && (
                               <div className="flex justify-between">
                                 <span>খরচ (মিল×৳{mealRate.toFixed(0)}{extraCharge > 0 ? `+৳${extraCharge.toFixed(0)}` : ''}):</span>
-                                <span>৳{cost.toFixed(0)}</span>
+                                <span className="tabular"><span className="text-ink-muted">৳</span>{cost.toFixed(0)}</span>
                               </div>
                             )}
                             <div className="flex justify-between">
                               <span>জমা:</span>
-                              <span className="text-primary font-bold">৳{paid.toFixed(0)}</span>
+                              <span className="text-brand-700 font-bold tabular"><span className="font-normal text-ink-muted">৳</span>{paid.toFixed(0)}</span>
                             </div>
                             {mealRate > 0 && (
                               <>
@@ -481,8 +481,8 @@ export default function BillingManagement() {
                                 <div className="flex justify-between font-bold">
                                   <span>{paid >= cost ? (paid === cost ? 'সমান' : 'বেশি:') : 'কম:'}</span>
                                   {paid !== cost && (
-                                    <span className={paid >= cost ? 'text-primary' : 'text-destructive'}>
-                                      ৳{Math.abs(paid - cost).toFixed(0)}
+                                    <span className={paid >= cost ? 'text-brand-700 tabular' : 'text-danger tabular'}>
+                                      <span className="font-normal text-ink-muted">৳</span>{Math.abs(paid - cost).toFixed(0)}
                                     </span>
                                   )}
                                 </div>
@@ -506,7 +506,7 @@ export default function BillingManagement() {
 
       {/* Detail Dialog */}
       <Dialog open={!!selectedUserId} onOpenChange={() => setSelectedUserId(null)}>
-        <DialogContent className="max-w-lg max-h-[80vh] overflow-auto">
+        <DialogContent className="max-w-lg max-h-[80vh] overflow-auto rounded-xl border-hairline bg-popover">
           <DialogHeader>
             <DialogTitle className="font-bengali">
               {members.find(m => m.user_id === selectedUserId)?.full_name} — দৈনিক মিল বিবরণ
@@ -575,14 +575,14 @@ export default function BillingManagement() {
                         const dayTotal = regCount + exCount;
 
                         return (
-                          <TableRow key={dateStr} className={isFeast ? 'bg-destructive/5' : ''}>
+                          <TableRow key={dateStr} className={isFeast ? 'bg-danger-bg' : ''}>
                             <TableCell className="text-xs py-1">{format(d, 'dd/MM')}</TableCell>
                             <TableCell className="text-center text-xs py-1 font-bengali">{DAY_NAMES_BN[dayIdx]}</TableCell>
                             <TableCell className="text-center py-1">
-                              {m.lunch ? <span className="text-primary font-bold">✓</span> : <span className="text-muted-foreground">—</span>}
+                              {m.lunch ? <span className="text-brand-700 font-bold">✓</span> : <span className="text-muted-foreground">—</span>}
                             </TableCell>
                             <TableCell className="text-center py-1">
-                              {m.dinner ? <span className="text-primary font-bold">✓</span> : <span className="text-muted-foreground">—</span>}
+                              {m.dinner ? <span className="text-brand-700 font-bold">✓</span> : <span className="text-muted-foreground">—</span>}
                             </TableCell>
                             <TableCell className="text-xs py-1">
                               {extraLabels.length > 0 && (
@@ -614,13 +614,13 @@ export default function BillingManagement() {
       </Dialog>
 
       <AlertDialog open={!!pendingSave} onOpenChange={(open) => !open && setPendingSave(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent className="rounded-xl border-hairline bg-popover">
           <AlertDialogHeader>
             <AlertDialogTitle className="font-bengali">মিল কাউন্ট সেভ করবেন?</AlertDialogTitle>
             <AlertDialogDescription className="font-bengali">
               <span className="font-semibold">{pendingSave?.name}</span> — মিল কাউন্ট{' '}
               <span className="font-bold">{pendingSave?.oldCount}</span> থেকে{' '}
-              <span className="font-bold text-primary">{pendingSave?.newCount}</span> এ পরিবর্তন হবে।
+              <span className="font-bold text-brand-700">{pendingSave?.newCount}</span> এ পরিবর্তন হবে।
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

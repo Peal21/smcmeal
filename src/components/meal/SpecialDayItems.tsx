@@ -66,22 +66,22 @@ export default function SpecialDayItems() {
   if (items.length === 0) return null;
 
   return (
-    <Card className="border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm rounded-2xl overflow-hidden">
-      <CardHeader className="border-b border-slate-100 dark:border-slate-800/80 pb-3">
-        <CardTitle className="font-bengali flex items-center gap-2 text-base sm:text-lg text-slate-900 dark:text-slate-100">
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
+    <Card className="border border-hairline bg-surface shadow-xs rounded-2xl overflow-hidden">
+      <CardHeader className="border-b border-hairline pb-3">
+        <CardTitle className="font-bengali flex items-center gap-2 text-base sm:text-lg text-ink">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
             <Star className="h-4 w-4" />
           </div>
           <span>বিশেষ দিনের আইটেম</span>
         </CardTitle>
-        <p className="text-xs text-slate-500 font-bengali">আপনি চাইলে সুইচ চালু করতে পারেন</p>
+        <p className="text-xs text-ink-muted font-bengali">আপনি চাইলে সুইচ চালু করতে পারেন</p>
       </CardHeader>
       <CardContent className="space-y-2 pt-3">
         {items.map(item => (
-          <div key={item.id} className="flex items-center justify-between p-3 rounded-xl bg-gradient-to-r from-accent/5 to-transparent border border-accent/10 transition-all hover:border-accent/30">
+          <div key={item.id} className="flex items-center justify-between p-3 rounded-xl bg-sunken/50 border border-hairline transition-colors hover:border-border-strong">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-accent/15">
-                <Star className="h-4 w-4 text-accent" />
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-50">
+                <Star className="h-4 w-4 text-brand-700" />
               </div>
               <div>
                 <p className="font-semibold font-bengali">{item.item_name}</p>
@@ -90,7 +90,7 @@ export default function SpecialDayItems() {
             </div>
             <div className="flex items-center gap-2">
               {myResponses[item.id] && (
-                <Badge className="font-bengali text-xs bg-accent/15 text-accent-foreground border-accent/30">চাই</Badge>
+                <Badge className="font-bengali text-xs bg-brand-50 text-brand-700 border-hairline">চাই</Badge>
               )}
               <Switch
                 checked={myResponses[item.id] || false}
