@@ -46,6 +46,16 @@ function getFormattedDate(date: Date): string {
   return `${day}-${month}-${year} (${dayName})`;
 }
 
+// Escape user-supplied text before putting it inside a Telegram HTML message.
+// Telegram rejects the whole message if a stray <, > or & breaks the markup,
+// so every name / roll / username goes through this first.
+function escapeHtml(value: string | null | undefined): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 // Convert Bengali numerals to English numerals
 function toEnglishDigits(str: string): string {
   const bn = ["০", "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯"];
@@ -427,7 +437,7 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
     .order("roll_number", { ascending: true, nullsFirst: false });
 
   if (!profiles || profiles.length === 0) {
-    return "❌ কোনো সক্রিয় সদস্যের ডাটা পাওয়া যায়নি।";
+    return "❌ <b>ডাটা পাওয়া যায়নি!</b>\n\nকোনো সক্রিয় সদস্যের ডাটা পাওয়া যায়নি।";
   }
 
   profiles.sort((a: any, b: any) => {
@@ -616,10 +626,10 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
         const label = EXTRA_LABEL_MAP[key] || key;
         return count > 1 ? `${count}×${label}` : label;
       });
-      const allExtra = [...countedLabels, ...specialLabels];
+      const allExtra = [...countedLabels, ...specialLabels.map(escapeHtml)];
       const extraText = allExtra.length > 0 ? ` (🍖 ${allExtra.join(" · ")})` : "";
 
-      yearLines.push(`  • [${rollLabel}] <b>${shortName}</b> ➔ L: ${lunchStr} · D: ${dinnerStr}${extraText}`);
+      yearLines.push(`  • [${rollLabel}] <b>${escapeHtml(shortName)}</b> — ☀️ ${lunchStr} · 🌙 ${dinnerStr}${extraText}`);
     } else {
       notUpdatedCount++;
       let extraInfo = "";
@@ -640,7 +650,7 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
         warnings.push(p.full_name);
       }
 
-      yearLines.push(`  • [${rollLabel}] 🔴 <b>${shortName}</b> ➔ আপডেট দেয়নি${extraInfo}`);
+      yearLines.push(`  • [${rollLabel}] 🔴 <b>${escapeHtml(shortName)}</b> — আপডেট দেয়নি${extraInfo}`);
     }
     groupedLines.set(userYear, yearLines);
   });
@@ -649,34 +659,28 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
   let msg = "";
 
   if (bannerUpdateText) {
-    msg += `⚡ <b>${bannerUpdateText}</b>\n\n`;
+    msg += `⚡ ${bannerUpdateText}\n`;
+    msg += `━━━━━━━━━━━━━━━━━━━━\n\n`;
   }
 
-  msg += `╔══════════════════════════╗\n`;
-  msg += `   🍽️ <b>মিল রিপোর্ট</b>\n`;
-  msg += `╚══════════════════════════╝\n\n`;
-
+  msg += `🍽️ <b>মিল রিপোর্ট</b>\n`;
   msg += `📅 <b>${formattedTomorrow}</b>\n`;
-  msg += `🕐 রিপোর্ট: ${timeStr} | ⏳ বাকি: ${remainingMinutes} মিনিট\n`;
-  msg += `─────────────────────\n\n`;
+  msg += `🕐 রিপোর্ট ${timeStr} · ⏳ কাটঅফের বাকি <b>${remainingMinutes} মিনিট</b>\n`;
+  msg += `━━━━━━━━━━━━━━━━━━━━\n\n`;
 
   // Summary stats
-  msg += `📊 <b>সারসংক্ষেপ:</b>\n`;
-  msg += `┌─────────────────────┐\n`;
-  msg += `│ 🟢 আপডেট দিয়েছে: <b>${updatedCount}/${profiles.length} জন</b>\n`;
+  msg += `📊 <b>সারসংক্ষেপ</b>\n`;
+  msg += `🟢 আপডেট দিয়েছে: <b>${updatedCount}/${profiles.length} জন</b>\n`;
   if (notUpdatedCount > 0) {
-    msg += `│ 🔴 বাকি আছে: <b>${notUpdatedCount} জন</b>\n`;
+    msg += `🔴 বাকি আছে: <b>${notUpdatedCount} জন</b>\n`;
   }
-  msg += `│\n`;
-  msg += `│ ☀️ মোট লাঞ্চ: <b>${totalLunch} টি</b>\n`;
-  msg += `│ 🌙 মোট ডিনার: <b>${totalDinner} টি</b>\n`;
-  msg += `│ 📈 সর্বমোট: <b>${totalLunch + totalDinner} টি মিল</b>\n`;
+  msg += `☀️ মোট লাঞ্চ: <b>${totalLunch} টি</b>\n`;
+  msg += `🌙 মোট ডিনার: <b>${totalDinner} টি</b>\n`;
+  msg += `📈 সর্বমোট: <b>${totalLunch + totalDinner} টি মিল</b>\n`;
 
   if (totalExtraLunch > 0 || totalExtraDinner > 0) {
-    msg += `│\n`;
-    msg += `│ 🧾 অতিরিক্ত লাঞ্চ: <b>${totalExtraLunch}</b> | ডিনার: <b>${totalExtraDinner}</b>\n`;
+    msg += `🧾 অতিরিক্ত — লাঞ্চ: <b>${totalExtraLunch}</b> · ডিনার: <b>${totalExtraDinner}</b>\n`;
   }
-  msg += `└─────────────────────┘\n`;
 
   // Extra Food items summary
   const EXTRA_SUMMARY_ORDER = [
@@ -698,12 +702,12 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
     const count = extraCounts[key] || 0;
     if (count > 0) {
       const label = EXTRA_LABEL_MAP[key] || key;
-      extraLines += `   🥩 ${label}: <b>${count} জন</b>\n`;
+      extraLines += `   • ${label}: <b>${count} জন</b>\n`;
     }
   });
 
   if (extraLines) {
-    msg += `\n🍳 <b>অতিরিক্ত অপশন সমূহের যোগফল:</b>\n`;
+    msg += `\n🍳 <b>অতিরিক্ত অপশন</b>\n`;
     msg += extraLines;
   }
 
@@ -718,20 +722,20 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
   });
 
   msg += `\n━━━━━━━━━━━━━━━━━━━━\n`;
-  msg += `<b>👤 সদস্য তালিকা (ব্যাচ অনুযায়ী):</b>\n`;
-  msg += `━━━━━━━━━━━━━━━━━━━━\n`;
+  msg += `👥 <b>সদস্য তালিকা</b> <i>(ব্যাচ অনুযায়ী)</i>\n`;
   msg += memberListMessage;
 
   if (warnings.length > 0) {
-    msg += `\n🚨 <b>সতর্কতা! আজ OFF ছিল কিন্তু আগামীকালের আপডেট দেয়নি:</b>\n`;
+    msg += `\n🚨 <b>সতর্কতা</b>\n`;
+    msg += `আজ OFF ছিল কিন্তু আগামীকালের আপডেট দেয়নি:\n`;
     warnings.forEach((name) => {
-      msg += `⚠️ ${name}\n`;
+      msg += `⚠️ ${escapeHtml(name)}\n`;
     });
   }
 
   msg += `\n━━━━━━━━━━━━━━━━━━━━\n`;
   if (notUpdatedCount > 0) {
-    msg += `⚠️ <i>মিল আপডেট দিন! রাত ১০টার পর বন্ধ হয়ে যাবে।</i>`;
+    msg += `⚠️ <i>মিল আপডেট দিন — রাত ১০টার পর বন্ধ হয়ে যাবে।</i>`;
   } else {
     msg += `🎉 <i>সবাই সফলভাবে মিল আপডেট সম্পন্ন করেছেন!</i>`;
   }
@@ -831,7 +835,7 @@ Deno.serve(async (req) => {
       if (!targetChatId) {
         return new Response(JSON.stringify({ error: "No chat ID found" }), { status: 400, headers: corsHeaders });
       }
-      const testMsg = body.text || "🤖 Satkhira Meal Mate Bot: Webhook সফলভাবে সংযুক্ত হয়েছে!";
+      const testMsg = body.text || "🤖 <b>Satkhira Meal Mate Bot</b>\n━━━━━━━━━━━━━━━━━━━━\n✅ Webhook সফলভাবে সংযুক্ত হয়েছে!";
       const res = await sendTelegramReply(targetChatId, testMsg);
       return new Response(JSON.stringify({ ok: true, response: res }), { headers: corsHeaders });
     }
@@ -876,14 +880,16 @@ Deno.serve(async (req) => {
         return new Response(JSON.stringify({ ok: true, skipped: true, reason: "Bot disabled" }), { headers: corsHeaders });
       }
 
-      const msgText = notifMessage || `📢 ওয়েবসাইট থেকে মিল আপডেট হয়েছে।\n👤 <b>${fullName}</b> (রোল: ${rollNumber})`;
+      const safeName = escapeHtml(fullName);
+      const safeRoll = escapeHtml(rollNumber);
+      const msgText = notifMessage || `👤 <b>${safeName}</b> · রোল <b>${safeRoll}</b>\n<i>ওয়েবসাইট থেকে মিল আপডেট করা হয়েছে।</i>`;
 
       const results: any = {};
 
       // Send DM to student if they have linked Telegram
       if (telegramChatId) {
         try {
-          results.dm = await sendTelegramReply(telegramChatId, `📲 <b>আপনার মিল আপডেট হয়েছে!</b>\n\n${msgText}`);
+          results.dm = await sendTelegramReply(telegramChatId, `🍽️ <b>মিল আপডেট</b>\n━━━━━━━━━━━━━━━━━━━━\n${msgText}`);
         } catch (e) {
           console.warn("DM failed:", e);
           results.dm_error = String(e);
@@ -894,8 +900,8 @@ Deno.serve(async (req) => {
 
       // Post mention in group chat
       if (groupChatId) {
-        const mention = telegramUsername ? `@${telegramUsername}` : `<b>${fullName}</b>`;
-        const groupMsg = `🔔 ${mention} — ${msgText}`;
+        const mention = telegramUsername ? `@${escapeHtml(telegramUsername)}` : `<b>${safeName}</b>`;
+        const groupMsg = `🔔 ${mention}\n${msgText}`;
         try {
           results.group = await sendTelegramReply(groupChatId, groupMsg, undefined, true);
         } catch (e) {
@@ -929,7 +935,7 @@ Deno.serve(async (req) => {
         telegram_username: tgUsername || null,
       }).eq("user_id", prof.user_id);
 
-      await sendTelegramReply(String(tgChatId), `✅ আপনার Telegram অ্যাকাউন্ট Satkhira Meal Mate-এ লিঙ্ক হয়েছে!\n👤 <b>${prof.full_name}</b> (রোল: ${roll})\n\nএখন থেকে ওয়েবসাইট থেকে মিল আপডেট হলে আপনি সরাসরি এখানে নোটিফিকেশন পাবেন। 🎉`);
+      await sendTelegramReply(String(tgChatId), `✅ <b>Telegram লিঙ্ক হয়েছে!</b>\n━━━━━━━━━━━━━━━━━━━━\n👤 <b>${escapeHtml(prof.full_name)}</b>\n🎓 রোল: <b>${escapeHtml(roll)}</b>\n\n<i>এখন থেকে ওয়েবসাইট থেকে মিল আপডেট হলে আপনি সরাসরি এখানে নোটিফিকেশন পাবেন।</i> 🎉`);
 
       return new Response(JSON.stringify({ ok: true, user_id: prof.user_id, name: prof.full_name }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -1008,19 +1014,19 @@ Deno.serve(async (req) => {
           .maybeSingle();
 
         if (!prof) {
-          await sendTelegramReply(chatId, `❌ রোল নম্বর <b>${rollNum}</b> দিয়ে কোনো সক্রিয় সদস্য পাওয়া যায়নি!\nসঠিক রোল নম্বর দিয়ে চেষ্টা করুন: <code>/start আপনার_রোল</code>`, messageId);
+          await sendTelegramReply(chatId, `❌ <b>সদস্য পাওয়া যায়নি!</b>\n\nরোল <b>${escapeHtml(rollNum)}</b> দিয়ে কোনো সক্রিয় সদস্য পাওয়া যায়নি।\nসঠিক রোল নম্বর দিয়ে চেষ্টা করুন:\n<code>/start আপনার_রোল</code>`, messageId);
         } else {
           await supabase.from("profiles").update({
             telegram_chat_id: tgUserId,
             telegram_username: tgUsername,
           }).eq("user_id", prof.user_id);
 
-          await sendTelegramReply(chatId, `✅ <b>সংযোগ সফল!</b>\n\n👤 <b>${prof.full_name}</b> (রোল: ${prof.roll_number})\n\nআপনার Telegram এখন Satkhira Meal Mate-এ লিঙ্ক হয়েছে। ওয়েবসাইট থেকে মিল পরিবর্তন হলে আপনি সরাসরি এখানে নোটিফিকেশন পাবেন! 🎉\n\n<i>আপনি এখন গ্রুপ বা এখানে মিল কমান্ড দিতে পারবেন।</i>`);
+          await sendTelegramReply(chatId, `✅ <b>সংযোগ সফল!</b>\n━━━━━━━━━━━━━━━━━━━━\n👤 <b>${escapeHtml(prof.full_name)}</b>\n🎓 রোল: <b>${escapeHtml(prof.roll_number)}</b>\n\n<i>আপনার Telegram এখন Satkhira Meal Mate-এ লিঙ্ক হয়েছে — ওয়েবসাইট থেকে মিল পরিবর্তন হলে আপনি সরাসরি এখানে নোটিফিকেশন পাবেন!</i> 🎉\n\n💬 <i>আপনি এখন গ্রুপ বা এখানে মিল কমান্ড দিতে পারবেন।</i>`);
         }
         return new Response(JSON.stringify({ ok: true, type: "start_link" }), { headers: corsHeaders });
       } else {
         // /start without roll — show welcome
-        await sendTelegramReply(chatId, `👋 <b>স্বাগতম, ${tgFirstName}!</b>\n\nSatkhira Meal Mate Bot-এ আপনাকে স্বাগতম!\n\n📲 <b>Telegram লিঙ্ক করতে:</b>\n<code>/start আপনার_রোল_নম্বর</code>\nউদাহরণ: <code>/start 25</code>\n\n🍽️ লিঙ্ক করলে ওয়েবসাইট থেকে মিল আপডেট হলে এখানে নোটিফিকেশন পাবেন!\n\n📊 সাহায্যের জন্য: /help`);
+        await sendTelegramReply(chatId, `👋 <b>স্বাগতম, ${escapeHtml(tgFirstName)}!</b>\n\n🍽️ <b>Satkhira Meal Mate</b>-এ আপনাকে স্বাগতম!\n━━━━━━━━━━━━━━━━━━━━\n📲 <b>Telegram লিঙ্ক করতে:</b>\n<code>/start আপনার_রোল_নম্বর</code>\nউদাহরণ: <code>/start 25</code>\n\n🔔 লিঙ্ক করলে ওয়েবসাইট থেকে মিল আপডেট হলে এখানে নোটিফিকেশন পাবেন!\n\n📊 সাহায্যের জন্য: /help`);
         return new Response(JSON.stringify({ ok: true, type: "start_welcome" }), { headers: corsHeaders });
       }
     }
@@ -1028,7 +1034,7 @@ Deno.serve(async (req) => {
     // A. Handle /help or help command
     if (parsed.isHelp) {
 
-      const helpText = `🤖 <b>Satkhira Meal Mate Bot Commands</b>
+      const helpText = `🤖 <b>Satkhira Meal Mate Bot</b>
 ━━━━━━━━━━━━━━━━━━━━
 গ্রুপে মেসেজ দিয়ে সহজে মিল ও অতিরিক্ত মিল আপডেট করুন:
 
@@ -1056,7 +1062,8 @@ Deno.serve(async (req) => {
 • <code>/summary</code> ➔ আগামীকালের সম্পূর্ণ অল-ব্যাচ মিল লিস্ট
 • <code>/help</code> ➔ এই সহায়িকা মেসেজটি দেখুন
 
-⏰ <i>কাটঅফ টাইম: রাত ${cutoffDisplay}</i>`;
+━━━━━━━━━━━━━━━━━━━━
+⏰ <b>কাটঅফ টাইম:</b> রাত ${cutoffDisplay}`;
       await sendTelegramReply(chatId, helpText, messageId);
       return new Response(JSON.stringify({ ok: true, type: "help" }), { headers: corsHeaders });
     }
@@ -1103,7 +1110,7 @@ Deno.serve(async (req) => {
       if (!parsed.roll) {
         await sendTelegramReply(
           chatId,
-          "⚠️ অনুগ্রহ করে রোল নম্বর উল্লেখ করুন। যেমন: <code>/status 25</code>",
+          "⚠️ <b>রোল নম্বর দিন!</b>\n\nযেমন: <code>/status 25</code>",
           messageId
         );
         return new Response(JSON.stringify({ ok: true, type: "status_missing_roll" }), { headers: corsHeaders });
@@ -1119,7 +1126,7 @@ Deno.serve(async (req) => {
       if (!profile) {
         await sendTelegramReply(
           chatId,
-          `❌ রোল নম্বর <b>${parsed.roll}</b> দিয়ে কোনো সক্রিয় সদস্য পাওয়া যায়নি!`,
+          `❌ <b>সদস্য পাওয়া যায়নি!</b>\n\nরোল <b>${escapeHtml(parsed.roll)}</b> দিয়ে কোনো সক্রিয় সদস্য পাওয়া যায়নি।`,
           messageId
         );
         return new Response(JSON.stringify({ ok: true, type: "status_not_found" }), { headers: corsHeaders });
@@ -1141,30 +1148,30 @@ Deno.serve(async (req) => {
       const extraL = extraList?.find((e: any) => e.meal_type === "lunch")?.quantity || 0;
       const extraD = extraList?.find((e: any) => e.meal_type === "dinner")?.quantity || 0;
 
-      let lunchStatus = meal ? (meal.lunch ? "✅ চালু (ON)" : "❌ বন্ধ (OFF)") : "⏳ ডাটা পাওয়া যায়নি";
-      if (extraL > 0) lunchStatus += ` +${extraL} অতিরিক্ত`;
+      let lunchStatus = meal ? (meal.lunch ? "✅ চালু" : "❌ বন্ধ") : "⏳ ডাটা পাওয়া যায়নি";
+      if (extraL > 0) lunchStatus += ` · +${extraL} অতিরিক্ত`;
 
-      let dinnerStatus = meal ? (meal.dinner ? "✅ চালু (ON)" : "❌ বন্ধ (OFF)") : "⏳ ডাটা পাওয়া যায়নি";
-      if (extraD > 0) dinnerStatus += ` +${extraD} অতিরিক্ত`;
+      let dinnerStatus = meal ? (meal.dinner ? "✅ চালু" : "❌ বন্ধ") : "⏳ ডাটা পাওয়া যায়নি";
+      if (extraD > 0) dinnerStatus += ` · +${extraD} অতিরিক্ত`;
 
       let extraStatusText = "";
       if (meal?.lunch_extra_option || meal?.dinner_extra_option) {
         if (meal?.lunch_extra_option && meal?.dinner_extra_option) {
-          extraStatusText = `\n🍲 <b>লাঞ্চ এক্সট্রা:</b> ${formatExtraDisplay(meal.lunch_extra_option)}\n🍲 <b>ডিনার এক্সট্রা:</b> ${formatExtraDisplay(meal.dinner_extra_option)}`;
+          extraStatusText = `\n🍲 <b>লাঞ্চ এক্সট্রা:</b> ${escapeHtml(formatExtraDisplay(meal.lunch_extra_option))}\n🍲 <b>ডিনার এক্সট্রা:</b> ${escapeHtml(formatExtraDisplay(meal.dinner_extra_option))}`;
         } else if (meal?.lunch_extra_option) {
-          extraStatusText = `\n🍲 <b>লাঞ্চ এক্সট্রা:</b> ${formatExtraDisplay(meal.lunch_extra_option)}`;
+          extraStatusText = `\n🍲 <b>লাঞ্চ এক্সট্রা:</b> ${escapeHtml(formatExtraDisplay(meal.lunch_extra_option))}`;
         } else {
-          extraStatusText = `\n🍲 <b>ডিনার এক্সট্রা:</b> ${formatExtraDisplay(meal.dinner_extra_option)}`;
+          extraStatusText = `\n🍲 <b>ডিনার এক্সট্রা:</b> ${escapeHtml(formatExtraDisplay(meal.dinner_extra_option))}`;
         }
       } else {
         extraStatusText = "\n🍲 <b>এক্সট্রা খাদ্য:</b> কোনোটি নয়";
       }
 
-      const statusText = `👤 <b>সদস্যের মিল স্ট্যাটাস</b>
+      const statusText = `👤 <b>মিল স্ট্যাটাস</b>
 ━━━━━━━━━━━━━━━━━━━━
-👤 <b>নাম:</b> ${profile.full_name}
-🎓 <b>রোল:</b> ${profile.roll_number || "—"} (${profile.year || "General"})
-📅 <b>তারিখ:</b> ${formattedTomorrow}
+👤 <b>${escapeHtml(profile.full_name)}</b>
+🎓 রোল: <b>${escapeHtml(profile.roll_number) || "—"}</b> · ${escapeHtml(profile.year) || "General"}
+📅 <b>${formattedTomorrow}</b>
 ━━━━━━━━━━━━━━━━━━━━
 ☀️ <b>লাঞ্চ:</b> ${lunchStatus}
 🌙 <b>ডিনার:</b> ${dinnerStatus}${extraStatusText}
@@ -1196,7 +1203,7 @@ Deno.serve(async (req) => {
     if (!parsed.roll) {
       await sendTelegramReply(
         chatId,
-        "⚠️ <b>রোল নম্বর পাওয়া যায়নি!</b>\nঅনুগ্রহ করে রোল নম্বর দিয়ে লিখুন। যেমন: <code>25 2L 1D</code> বা <code>25 L on D off</code>",
+        "⚠️ <b>রোল নম্বর পাওয়া যায়নি!</b>\n\nঅনুগ্রহ করে রোল নম্বর দিয়ে লিখুন।\nযেমন: <code>25 2L 1D</code> বা <code>25 L on D off</code>",
         messageId
       );
       return new Response(JSON.stringify({ ok: true, error: "Missing roll" }), { headers: corsHeaders });
@@ -1213,7 +1220,7 @@ Deno.serve(async (req) => {
     if (!profile) {
       await sendTelegramReply(
         chatId,
-        `❌ রোল <b>${parsed.roll}</b> দিয়ে কোনো সক্রিয় সদস্য খুঁজে পাওয়া যায়নি! সঠিক রোল নম্বর দিন।`,
+        `❌ <b>সদস্য খুঁজে পাওয়া যায়নি!</b>\n\nরোল <b>${escapeHtml(parsed.roll)}</b> দিয়ে কোনো সক্রিয় সদস্য খুঁজে পাওয়া যায়নি। সঠিক রোল নম্বর দিন।`,
         messageId
       );
       return new Response(JSON.stringify({ ok: true, error: "Profile not found" }), { headers: corsHeaders });
@@ -1223,7 +1230,7 @@ Deno.serve(async (req) => {
     if (isPastCutoff) {
       await sendTelegramReply(
         chatId,
-        `⏰ <b>কাটঅফ সময় শেষ হয়ে গেছে!</b>\nআগামীকালের (${formattedTomorrow}) মিল পরিবর্তনের নির্ধারিত সময় (রাত ${cutoffDisplay}) পার হয়ে গেছে।\nজরুরি প্রয়োজনে মিল ম্যানেজারের সাথে সরাসরি যোগাযোগ করুন।`,
+        `⏰ <b>কাটঅফ সময় শেষ!</b>\n━━━━━━━━━━━━━━━━━━━━\n📅 আগামীকালের মিল (<b>${formattedTomorrow}</b>) পরিবর্তনের সময় (রাত <b>${cutoffDisplay}</b>) পার হয়ে গেছে।\n\n🙏 জরুরি প্রয়োজনে মিল ম্যানেজারের সাথে সরাসরি যোগাযোগ করুন।`,
         messageId
       );
       return new Response(JSON.stringify({ ok: true, error: "Cutoff passed" }), { headers: corsHeaders });
@@ -1422,14 +1429,14 @@ Deno.serve(async (req) => {
 
     let foodExtraBanner = "";
     if (newLunchFoodExtra && newDinnerFoodExtra) {
-      foodExtraBanner = ` · 🍖 ${formatExtraDisplay(newLunchFoodExtra)} / ${formatExtraDisplay(newDinnerFoodExtra)}`;
+      foodExtraBanner = ` · 🍖 ${escapeHtml(formatExtraDisplay(newLunchFoodExtra))} / ${escapeHtml(formatExtraDisplay(newDinnerFoodExtra))}`;
     } else if (newLunchFoodExtra) {
-      foodExtraBanner = ` · 🍖 ${formatExtraDisplay(newLunchFoodExtra)}`;
+      foodExtraBanner = ` · 🍖 ${escapeHtml(formatExtraDisplay(newLunchFoodExtra))}`;
     } else if (newDinnerFoodExtra) {
-      foodExtraBanner = ` · 🍖 ${formatExtraDisplay(newDinnerFoodExtra)}`;
+      foodExtraBanner = ` · 🍖 ${escapeHtml(formatExtraDisplay(newDinnerFoodExtra))}`;
     }
 
-    const bannerText = `[রোল ${profile.roll_number} (${profile.full_name.split(" ")[0]}): L: ${lunchDisplay} · D: ${dinnerDisplay}${foodExtraBanner} আপডেট সম্পন্ন]`;
+    const bannerText = `<b>আপডেট সম্পন্ন!</b> রোল <b>${escapeHtml(profile.roll_number)}</b> (${escapeHtml(profile.full_name.split(" ")[0])}) — ☀️ ${lunchDisplay} · 🌙 ${dinnerDisplay}${foodExtraBanner}`;
 
     // 3. Generate Complete All-Batch List
     const fullAllBatchSummary = await buildAllBatchSummary(supabase, tomorrowStr, bannerText);

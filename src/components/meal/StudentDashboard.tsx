@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from 'sonner';
-import { notifyUpdate, sendTelegramMealNotification } from '@/lib/notify';
+import { notifyUpdate, sendTelegramMealNotification, escapeHtml } from '@/lib/notify';
 import { format, addDays, isAfter, set, getDay } from 'date-fns';
 import { Sun, Moon, Utensils, Wallet, TrendingUp, Clock, Plus, Minus, Trash2, Edit2, Check, X, AlertTriangle, ShieldAlert, Phone, History, Timer, Sparkles, GraduationCap, Image as ImageIcon, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
 import { fetchResolvedMealMonth, getMealMonthDateRange } from '@/lib/mealMonth';
@@ -600,15 +600,18 @@ export default function StudentDashboard() {
       });
 
       // Telegram notification (fire-and-forget)
+      const mealIcon = type === 'lunch' ? '☀️' : '🌙';
+      const safeName = escapeHtml(profile?.full_name || '');
+      const safeRoll = escapeHtml(profile?.roll_number || '');
       void sendTelegramMealNotification({
         userId: user.id,
         roll: profile?.roll_number || '',
         name: profile?.full_name || '',
         message: value
-          ? `☀️ <b>${label} চালু</b> — ${dateDisplay}\n👤 <b>${profile?.full_name || ''}</b> (রোল: ${profile?.roll_number || ''})`
+          ? `${mealIcon} <b>${label} চালু হয়েছে</b>\n📅 ${dateDisplay}\n👤 <b>${safeName}</b> · রোল <b>${safeRoll}</b>`
           : offTodayOnly
-            ? `❌ <b>${label} বন্ধ (শুধু আগামীকাল)</b> — ${dateDisplay}\n👤 <b>${profile?.full_name || ''}</b> (রোল: ${profile?.roll_number || ''})`
-            : `❌ <b>${label} বন্ধ</b> — ${dateDisplay}\n👤 <b>${profile?.full_name || ''}</b> (রোল: ${profile?.roll_number || ''})`,
+            ? `❌ <b>${label} বন্ধ হয়েছে</b> <i>(শুধু আগামীকাল)</i>\n📅 ${dateDisplay}\n👤 <b>${safeName}</b> · রোল <b>${safeRoll}</b>`
+            : `❌ <b>${label} বন্ধ হয়েছে</b>\n📅 ${dateDisplay}\n👤 <b>${safeName}</b> · রোল <b>${safeRoll}</b>`,
       });
 
       if (value) {
@@ -833,7 +836,7 @@ export default function StudentDashboard() {
         userId: user.id,
         roll: profile?.roll_number || '',
         name: profile?.full_name || '',
-        message: `✏️ <b>Extra ${extraLabel} আপডেট</b> — ${dateDisplay}\n👤 <b>${profile?.full_name || ''}</b> (রোল: ${profile?.roll_number || ''})\n🍽️ পরিমাণ: ${qty}${isFeast ? ' (Feast Day — ১টি = ৩ মিল)' : ''}`,
+        message: `✏️ <b>Extra ${extraLabel} আপডেট হয়েছে</b>\n📅 ${dateDisplay}\n👤 <b>${escapeHtml(profile?.full_name || '')}</b> · রোল <b>${escapeHtml(profile?.roll_number || '')}</b>\n🍽️ পরিমাণ: <b>${qty}</b>${isFeast ? ' · Feast Day — ১টি = ৩ মিল' : ''}`,
       });
       notify('আপডেট হয়েছে');
     } else {
@@ -862,7 +865,7 @@ export default function StudentDashboard() {
         userId: user.id,
         roll: profile?.roll_number || '',
         name: profile?.full_name || '',
-        message: `➕ <b>Extra ${extraLabel} যোগ</b> — ${dateDisplay}\n👤 <b>${profile?.full_name || ''}</b> (রোল: ${profile?.roll_number || ''})\n🍽️ পরিমাণ: ${qty}${isFeast ? ' (Feast Day — ১টি = ৩ মিল)' : ''}`,
+        message: `➕ <b>Extra ${extraLabel} যোগ হয়েছে</b>\n📅 ${dateDisplay}\n👤 <b>${escapeHtml(profile?.full_name || '')}</b> · রোল <b>${escapeHtml(profile?.roll_number || '')}</b>\n🍽️ পরিমাণ: <b>${qty}</b>${isFeast ? ' · Feast Day — ১টি = ৩ মিল' : ''}`,
       });
       notify(`${qty}টি অতিরিক্ত ${extraMealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার'} যোগ হয়েছে${isFeast ? ' (Feast Day — ১টি = ৩ মিল)' : ''}`);
       setExtraQuantity('0');
@@ -894,7 +897,7 @@ export default function StudentDashboard() {
             userId: user.id,
             roll: profile?.roll_number || '',
             name: profile?.full_name || '',
-            message: `🗑️ <b>Extra ${dLabel} বাতিল</b> — ${format(new Date(mealDateStr + 'T00:00:00'), 'dd MMM yyyy')}\n👤 <b>${profile?.full_name || ''}</b> (রোল: ${profile?.roll_number || ''})`,
+            message: `🗑️ <b>Extra ${dLabel} বাতিল হয়েছে</b>\n📅 ${format(new Date(mealDateStr + 'T00:00:00'), 'dd MMM yyyy')}\n👤 <b>${escapeHtml(profile?.full_name || '')}</b> · রোল <b>${escapeHtml(profile?.roll_number || '')}</b>`,
           });
         }
       }
