@@ -668,8 +668,8 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
         meal_date: tomorrowStr,
         lunch: carriedLunch,
         dinner: carriedDinner,
-        lunch_extra_option: todayMeal?.lunch_extra_option || null,
-        dinner_extra_option: todayMeal?.dinner_extra_option || null,
+        lunch_extra_option: carriedLunch ? (todayMeal?.lunch_extra_option || null) : null,
+        dinner_extra_option: carriedDinner ? (todayMeal?.dinner_extra_option || null) : null,
         lunch_off_today_only: false,
         dinner_off_today_only: false,
       };
@@ -1503,6 +1503,16 @@ Deno.serve(async (req) => {
       } else {
         newLunchFoodExtra = applyExtraOptionUpdate(newLunchFoodExtra, parsed.globalFoodExtra);
       }
+    }
+
+    // Meal OFF => its extra items turn OFF too (food option + servings).
+    if (!newLunch) {
+      newLunchFoodExtra = null;
+      targetExtraL = 0;
+    }
+    if (!newDinner) {
+      newDinnerFoodExtra = null;
+      targetExtraD = 0;
     }
 
     // 1. Save to daily_meals database
