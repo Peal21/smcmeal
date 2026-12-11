@@ -85,6 +85,105 @@ function tgBox(lines: string[], maxWidth = 38): string {
   return `<pre>${top}\n${mid}\n${bottom}</pre>`;
 }
 
+// Short Bengali labels for a member box (the full EXTRA_LABEL_MAP values
+// are too long for a phone-width box).
+const EXTRA_SHORT_LABEL: Record<string, string> = {
+  beef: 'গরু',
+  mutton: 'খাসি',
+  chicken: 'মুরগি',
+  egg_fish_fry: 'ডিম ভাজি (মাছ)',
+  egg_fish_poach: 'ডিম পোচ (মাছ)',
+  egg_chicken_fry: 'ডিম ভাজি (পোল্ট্রি)',
+  egg_chicken_poach: 'ডিম পোচ (পোল্ট্রি)',
+  egg_instead_of_fish: 'ডিম (মাছ)',
+  egg_instead_of_chicken: 'ডিম (পোল্ট্রি)',
+  egg_fry: 'ডিম ভাজি',
+  egg_poach: 'ডিম পোচ',
+};
+
+// One compact box per member: name + roll, lunch on/off, dinner on/off,
+// and extra options (ডিম ভাজি, ডিম পোচ, গরু…) when present. 3-4 lines so
+// it stays readable on phones.
+function memberBox(opts: {
+  name: string;
+  roll: string;
+  updated: boolean;
+  lunchOn?: boolean;
+  dinnerOn?: boolean;
+  extraLunch?: number;
+  extraDinner?: number;
+  extraLabels?: string[];
+  note?: string;
+}): string {
+  const lines = [`👤 ${escapeHtml(opts.name)} · রোল ${escapeHtml(opts.roll)}`];
+  if (opts.updated) {
+    const lExtra = (opts.extraLunch || 0) > 0 ? ` +${opts.extraLunch}` : '';
+    const dExtra = (opts.extraDinner || 0) > 0 ? ` +${opts.extraDinner}` : '';
+    lines.push(`☀️ লাঞ্চ: ${opts.lunchOn ? 'চালু ✅' : 'বন্ধ ❌'}${lExtra}`);
+    lines.push(`🌙 ডিনার: ${opts.dinnerOn ? 'চালু ✅' : 'বন্ধ ❌'}${dExtra}`);
+    if (opts.extraLabels && opts.extraLabels.length > 0) {
+      lines.push(`🍖 ${opts.extraLabels.join(', ')}`);
+    }
+  } else {
+    lines.push('🔴 আপডেট দেয়নি');
+    if (opts.note) lines.push(opts.note);
+  }
+  return tgBox(lines);
+}
+
+// Telegram rejects any message over 4096 chars. A box per member makes the
+// summary far longer, so it is split into several messages, each safely
+// below the limit. Count code points (not UTF-16 units) so emoji-heavy
+// boxes can't slip over the limit.
+const TG_MSG_LIMIT = 3900;
+const tgLen = (s: string): number => [...s].length;
+
+// Pack ordered blocks into messages. A block is never split across
+// messages (a member box always stays whole). `heading` is the batch
+// heading shown above the first member of a batch; when a batch is split
+// across messages the heading is repeated at the top of the new chunk so
+// every box stays in context. An oversized block (only a very long
+// warnings list can do this) is split line by line.
+function chunkSummaryBlocks(blocks: Array<{ text: string; heading?: string }>): string[] {
+  const chunks: string[] = [];
+  let cur = '';
+  const pushChunk = () => {
+    if (cur) {
+      chunks.push(cur);
+      cur = '';
+    }
+  };
+  const add = (text: string) => {
+    if (!cur) {
+      cur = text;
+      return;
+    }
+    if (tgLen(cur) + 2 + tgLen(text) > TG_MSG_LIMIT) {
+      pushChunk();
+      cur = text;
+    } else {
+      cur += '\n\n' + text;
+    }
+  };
+  for (const block of blocks) {
+    const full = block.heading ? `${block.heading}\n${block.text}` : block.text;
+    if (tgLen(full) > TG_MSG_LIMIT) {
+      for (const line of full.split('\n')) add(line);
+      continue;
+    }
+    if (cur && tgLen(cur) + 2 + tgLen(full) > TG_MSG_LIMIT) {
+      pushChunk();
+      cur = block.heading
+        ? `👥 <b>সদস্য তালিকা</b> <i>(চলছে…)</i>\n${block.heading}\n${block.text}`
+        : block.text;
+      continue;
+    }
+    add(full);
+  }
+  pushChunk();
+  return chunks.length > 0 ? chunks : [''];
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -300,8 +399,8 @@ Deno.serve(async (req) => {
       'extra': 'অতিরিক্ত (Extra)',
     };
 
-    const groupedLines = new Map<string, string[]>();
-    YEAR_ORDER.forEach(y => groupedLines.set(y, []));
+    const groupedBoxes = new Map<string, string[]>();
+    YEAR_ORDER.forEach(y => groupedBoxes.set(y, []));
 
     const warnings: string[] = [];
     let updatedCount = 0;
@@ -319,7 +418,7 @@ Deno.serve(async (req) => {
       const shortName = p.full_name.split(' ').slice(0, 2).join(' ');
 
       const userYear = p.year || 'extra';
-      const yearLines = groupedLines.get(userYear) || [];
+      const yearBoxes = groupedBoxes.get(userYear) || [];
 
       if (meal) {
         updatedCount++;
@@ -331,14 +430,6 @@ Deno.serve(async (req) => {
         totalDinner += dinnerCount;
         totalExtraLunch += extraL;
         totalExtraDinner += extraD;
-
-        // Lunch/Dinner status
-        const lunchIcon = meal.lunch ? '✅' : '❌';
-        const dinnerIcon = meal.dinner ? '✅' : '❌';
-        let lunchStr = lunchIcon;
-        if (extraL > 0) lunchStr += `+${extraL}`;
-        let dinnerStr = dinnerIcon;
-        if (extraD > 0) dinnerStr += `+${extraD}`;
 
         // Extra options
         const rawExtraKeys = [
@@ -361,31 +452,39 @@ Deno.serve(async (req) => {
         }
 
         const specialLabels = userSpecialMap.get(p.user_id) || [];
-        const countedLabels = Array.from(keyCounts.entries()).map(([key, count]) => {
-          const label = EXTRA_LABEL_MAP[key] || key;
+        const shortLabels = Array.from(keyCounts.entries()).map(([key, count]) => {
+          const label = EXTRA_SHORT_LABEL[key] || EXTRA_LABEL_MAP[key] || key;
           return count > 1 ? `${count}×${label}` : label;
         });
-        const allExtra = [...countedLabels, ...specialLabels.map(escapeHtml)];
-        const extraText = allExtra.length > 0 ? ` (🍖 ${allExtra.join(' · ')})` : '';
+        const allExtraLabels = [...shortLabels, ...specialLabels.map(escapeHtml)];
 
-        // Build member line in table format
-        yearLines.push(
-          `  • [${rollLabel}] <b>${escapeHtml(shortName)}</b> — ☀️ ${lunchStr} · 🌙 ${dinnerStr}${extraText}`
+        // One box per member, per roll
+        yearBoxes.push(
+          memberBox({
+            name: shortName,
+            roll: rollLabel,
+            updated: true,
+            lunchOn: meal.lunch,
+            dinnerOn: meal.dinner,
+            extraLunch: extraL,
+            extraDinner: extraD,
+            extraLabels: allExtraLabels,
+          })
         );
       } else {
         notUpdatedCount++;
-        let extraInfo = '';
+        let note = '';
         if (todayMeal) {
           const wasLunchOn = todayMeal.lunch;
           const wasDinnerOn = todayMeal.dinner;
           if (wasLunchOn && wasDinnerOn) {
-            extraInfo = ' (আজ L✅ D✅)';
+            note = 'আজ L✅ D✅';
           } else if (wasLunchOn) {
-            extraInfo = ' (আজ L✅)';
+            note = 'আজ L✅';
           } else if (wasDinnerOn) {
-            extraInfo = ' (আজ D✅)';
+            note = 'আজ D✅';
           } else {
-            extraInfo = ' (আজও বন্ধ)';
+            note = 'আজও বন্ধ';
             // Today meals were off, and user did not update for tomorrow
             warnings.push(p.full_name);
           }
@@ -393,28 +492,30 @@ Deno.serve(async (req) => {
           warnings.push(p.full_name);
         }
 
-        yearLines.push(
-          `  • [${rollLabel}] 🔴 <b>${escapeHtml(shortName)}</b> — আপডেট দেয়নি${extraInfo}`
+        yearBoxes.push(
+          memberBox({ name: shortName, roll: rollLabel, updated: false, note: note || undefined })
         );
       }
-      groupedLines.set(userYear, yearLines);
+      groupedBoxes.set(userYear, yearBoxes);
     });
 
-    // ──── Build the beautiful message ────
+    // ──── Build the summary as one or more messages — one box per member
+    // makes it far longer than Telegram's 4096-char limit, so
+    // chunkSummaryBlocks splits it (header/stats in the first message,
+    // member boxes flow on).
 
     const hours = bdNow.getUTCHours();
     const minutes = bdNow.getUTCMinutes();
     const timeStr = `${hours}:${String(minutes).padStart(2, '0')}`;
     const remainingMinutes = Math.max(0, (22 * 60) - (hours * 60 + minutes));
 
-    let message = '';
+    const blocks: Array<{ text: string; heading?: string }> = [];
     // Header box (monospace <pre> so the borders line up on phones)
-    message += tgBox([
+    blocks.push({ text: tgBox([
       '🍽️ মিল রিপোর্ট',
       `📅 ${getFormattedDate(tomorrow)}`,
       `🕐 রিপোর্ট ${timeStr} · ⏳ বাকি ${remainingMinutes} মিনিট`,
-    ]);
-    message += '\n\n';
+    ])});
 
     // ── Summary Stats box ──
     const statLines = [`🟢 আপডেট দিয়েছে: ${updatedCount}/${profiles.length} জন`];
@@ -428,9 +529,7 @@ Deno.serve(async (req) => {
     if (totalExtraLunch > 0 || totalExtraDinner > 0) {
       statLines.push(`🧾 অতিরিক্ত — লাঞ্চ: ${totalExtraLunch} · ডিনার: ${totalExtraDinner}`);
     }
-    message += `📊 <b>সারসংক্ষেপ</b>\n`;
-    message += tgBox(statLines);
-    message += '\n';
+    blocks.push({ text: `📊 <b>সারসংক্ষেপ</b>\n${tgBox(statLines)}` });
 
     // ── Extra Options Summary ──
     const EXTRA_SUMMARY_ORDER = [
@@ -451,71 +550,78 @@ Deno.serve(async (req) => {
     });
 
     if (extraItems.length > 0) {
-      message += `\n🍳 <b>অতিরিক্ত অপশন</b>\n`;
-      message += tgBox(extraItems);
-      message += `\n`;
+      blocks.push({ text: `🍳 <b>অতিরিক্ত অপশন</b>\n${tgBox(extraItems)}` });
     }
 
-    // Build the grouped member list section
-    let memberListMessage = '';
+    // Member boxes, grouped by batch — one box per member, per roll.
+    blocks.push({ text: `━━━━━━━━━━━━━━━━━━━━\n👥 <b>সদস্য তালিকা</b> <i>(ব্যাচ অনুযায়ী)</i>` });
     YEAR_ORDER.forEach((year) => {
-      const yearLines = groupedLines.get(year) || [];
-      if (yearLines.length > 0) {
-        memberListMessage += `\n🎓 <b>${YEAR_LABELS[year]}:</b>\n`;
-        memberListMessage += yearLines.join('\n') + '\n';
-      }
+      const yearBoxes = groupedBoxes.get(year) || [];
+      yearBoxes.forEach((box, i) => {
+        blocks.push({ text: box, heading: i === 0 ? `🎓 <b>${YEAR_LABELS[year]}:</b>` : undefined });
+      });
     });
 
-    message += `\n━━━━━━━━━━━━━━━━━━━━\n`;
-    message += `👥 <b>সদস্য তালিকা</b> <i>(ব্যাচ অনুযায়ী)</i>\n`;
-    message += memberListMessage;
-
     if (warnings.length > 0) {
-      message += `\n🚨 <b>সতর্কতা</b>\n`;
-      message += `আজ OFF ছিল কিন্তু আগামীকালের আপডেট দেয়নি:\n`;
-      warnings.forEach((name) => { message += `⚠️ ${escapeHtml(name)}\n`; });
+      blocks.push({
+        text:
+          `🚨 <b>সতর্কতা</b>\nআজ OFF ছিল কিন্তু আগামীকালের আপডেট দেয়নি:\n` +
+          warnings.map((name) => `⚠️ ${escapeHtml(name)}`).join('\n'),
+      });
     }
 
-    message += `\n━━━━━━━━━━━━━━━━━━━━\n`;
-    if (notUpdatedCount > 0) {
-      message += `⚠️ <i>মিল আপডেট দিন — রাত ১০টার পর বন্ধ হয়ে যাবে।</i>`;
-    } else {
-      message += `🎉 <i>সবাই সফলভাবে মিল আপডেট সম্পন্ন করেছেন!</i>`;
-    }
+    blocks.push({
+      text:
+        `━━━━━━━━━━━━━━━━━━━━\n` +
+        (notUpdatedCount > 0
+          ? `⚠️ <i>মিল আপডেট দিন — রাত ১০টার পর বন্ধ হয়ে যাবে।</i>`
+          : `🎉 <i>সবাই সফলভাবে মিল আপডেট সম্পন্ন করেছেন!</i>`),
+    });
 
-    const sendMessage = async (targetChatId: string) => {
+    const chunks = chunkSummaryBlocks(blocks);
+
+    const sendMessage = async (targetChatId: string, text: string) => {
       const response = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ chat_id: targetChatId, text: message, parse_mode: 'HTML' }),
+        body: JSON.stringify({ chat_id: targetChatId, text, parse_mode: 'HTML' }),
       });
 
       const data = await response.json();
       return { response, data };
     };
 
-    let { response, data } = await sendMessage(chatId);
+    // Send the chunks in order; only the first message is pinned and
+    // remembered as the last summary. A group-to-supergroup migration is
+    // handled on the first chunk, then the rest use the new chat id.
+    let response: any;
+    let data: any;
+    let newSentMessageId: number | undefined;
+    for (let i = 0; i < chunks.length; i++) {
+      ({ response, data } = await sendMessage(chatId, chunks[i]));
 
-    const migratedChatId = data?.parameters?.migrate_to_chat_id;
-    if (!response.ok && migratedChatId) {
-      chatId = String(migratedChatId);
-      const { error: updateError } = await supabase
-        .from('app_settings')
-        .update({ telegram_chat_id: chatId })
-        .eq('id', 1);
+      const migratedChatId = data?.parameters?.migrate_to_chat_id;
+      if (!response.ok && migratedChatId) {
+        chatId = String(migratedChatId);
+        const { error: updateError } = await supabase
+          .from('app_settings')
+          .update({ telegram_chat_id: chatId })
+          .eq('id', 1);
 
-      if (updateError) {
-        throw new Error(`Failed to store migrated Telegram chat ID: ${updateError.message}`);
+        if (updateError) {
+          throw new Error(`Failed to store migrated Telegram chat ID: ${updateError.message}`);
+        }
+
+        ({ response, data } = await sendMessage(chatId, chunks[i]));
       }
 
-      ({ response, data } = await sendMessage(chatId));
+      if (!response.ok) {
+        throw new Error(`Telegram API failed [${response.status}]: ${JSON.stringify(data)}`);
+      }
+
+      if (i === 0) newSentMessageId = data?.result?.message_id;
     }
 
-    if (!response.ok) {
-      throw new Error(`Telegram API failed [${response.status}]: ${JSON.stringify(data)}`);
-    }
-
-    const newSentMessageId = data?.result?.message_id;
     if (newSentMessageId) {
       try {
         // 1. Unpin previous pinned messages in the chat

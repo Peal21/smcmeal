@@ -103,6 +103,106 @@ function tgBox(lines: string[], maxWidth = 38): string {
   return `<pre>${top}\n${mid}\n${bottom}</pre>`;
 }
 
+// Short Bengali labels for a member box (the full EXTRA_LABEL_MAP values
+// are too long for a phone-width box — "🍳 ডিম ভাজি - মাছ (মাডি / madi)"
+// would eat half the box).
+const EXTRA_SHORT_LABEL: Record<string, string> = {
+  beef: "গরু",
+  mutton: "খাসি",
+  chicken: "মুরগি",
+  egg_fish_fry: "ডিম ভাজি (মাছ)",
+  egg_fish_poach: "ডিম পোচ (মাছ)",
+  egg_chicken_fry: "ডিম ভাজি (পোল্ট্রি)",
+  egg_chicken_poach: "ডিম পোচ (পোল্ট্রি)",
+  egg_instead_of_fish: "ডিম (মাছ)",
+  egg_instead_of_chicken: "ডিম (পোল্ট্রি)",
+  egg_fry: "ডিম ভাজি",
+  egg_poach: "ডিম পোচ",
+};
+
+// One compact box per member: name + roll, lunch on/off, dinner on/off,
+// and extra options (ডিম ভাজি, ডিম পোচ, গরু…) when present. 3-4 lines so
+// it stays readable on phones.
+function memberBox(opts: {
+  name: string;
+  roll: string;
+  updated: boolean;
+  lunchOn?: boolean;
+  dinnerOn?: boolean;
+  extraLunch?: number;
+  extraDinner?: number;
+  extraLabels?: string[];
+  note?: string;
+}): string {
+  const lines = [`👤 ${escapeHtml(opts.name)} · রোল ${escapeHtml(opts.roll)}`];
+  if (opts.updated) {
+    const lExtra = (opts.extraLunch || 0) > 0 ? ` +${opts.extraLunch}` : "";
+    const dExtra = (opts.extraDinner || 0) > 0 ? ` +${opts.extraDinner}` : "";
+    lines.push(`☀️ লাঞ্চ: ${opts.lunchOn ? "চালু ✅" : "বন্ধ ❌"}${lExtra}`);
+    lines.push(`🌙 ডিনার: ${opts.dinnerOn ? "চালু ✅" : "বন্ধ ❌"}${dExtra}`);
+    if (opts.extraLabels && opts.extraLabels.length > 0) {
+      lines.push(`🍖 ${opts.extraLabels.join(", ")}`);
+    }
+  } else {
+    lines.push("🔴 আপডেট দেয়নি");
+    if (opts.note) lines.push(opts.note);
+  }
+  return tgBox(lines);
+}
+
+// Telegram rejects any message over 4096 chars. A box per member makes the
+// summary far longer, so it is split into several messages, each safely
+// below the limit. Count code points (not UTF-16 units) so emoji-heavy
+// boxes can't slip over the limit.
+const TG_MSG_LIMIT = 3900;
+const tgLen = (s: string): number => [...s].length;
+
+// Pack ordered blocks into messages. A block is never split across
+// messages (a member box always stays whole). `heading` is the batch
+// heading shown above the first member of a batch; when a batch is split
+// across messages the heading is repeated at the top of the new chunk so
+// every box stays in context. An oversized block (only a very long
+// warnings list can do this) is split line by line.
+function chunkSummaryBlocks(blocks: Array<{ text: string; heading?: string }>): string[] {
+  const chunks: string[] = [];
+  let cur = "";
+  const pushChunk = () => {
+    if (cur) {
+      chunks.push(cur);
+      cur = "";
+    }
+  };
+  const add = (text: string) => {
+    if (!cur) {
+      cur = text;
+      return;
+    }
+    if (tgLen(cur) + 2 + tgLen(text) > TG_MSG_LIMIT) {
+      pushChunk();
+      cur = text;
+    } else {
+      cur += "\n\n" + text;
+    }
+  };
+  for (const block of blocks) {
+    const full = block.heading ? `${block.heading}\n${block.text}` : block.text;
+    if (tgLen(full) > TG_MSG_LIMIT) {
+      for (const line of full.split("\n")) add(line);
+      continue;
+    }
+    if (cur && tgLen(cur) + 2 + tgLen(full) > TG_MSG_LIMIT) {
+      pushChunk();
+      cur = block.heading
+        ? `👥 <b>সদস্য তালিকা</b> <i>(চলছে…)</i>\n${block.heading}\n${block.text}`
+        : block.text;
+      continue;
+    }
+    add(full);
+  }
+  pushChunk();
+  return chunks.length > 0 ? chunks : [""];
+}
+
 // Strip HTML tags (but keep &amp; etc. entities) so website-sent HTML
 // messages can be re-wrapped inside a <pre> box.
 function stripTags(s: string): string {
@@ -470,7 +570,7 @@ function applyExtraOptionUpdate(
 }
 
 // Full All-Batch Meal Summary Builder
-async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUpdateText?: string): Promise<string> {
+async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUpdateText?: string): Promise<string[]> {
   const tomorrowDateObj = new Date(tomorrowStr + "T00:00:00");
   const formattedTomorrow = getFormattedDate(tomorrowDateObj);
 
@@ -490,7 +590,7 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
     .order("roll_number", { ascending: true, nullsFirst: false });
 
   if (!profiles || profiles.length === 0) {
-    return tgBox(["❌ ডাটা পাওয়া যায়নি!", "কোনো সক্রিয় সদস্যের", "ডাটা পাওয়া যায়নি।"]);
+    return [tgBox(["❌ ডাটা পাওয়া যায়নি!", "কোনো সক্রিয় সদস্যের", "ডাটা পাওয়া যায়নি।"])];
   }
 
   profiles.sort((a: any, b: any) => {
@@ -616,8 +716,8 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
     extraCounts[key] = 0;
   });
 
-  const groupedLines = new Map<string, string[]>();
-  YEAR_ORDER.forEach((y) => groupedLines.set(y, []));
+  const groupedBoxes = new Map<string, string[]>();
+  YEAR_ORDER.forEach((y) => groupedBoxes.set(y, []));
 
   const warnings: string[] = [];
   let updatedCount = 0;
@@ -635,7 +735,7 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
     const shortName = p.full_name.split(" ").slice(0, 2).join(" ");
 
     const userYear = p.year || "extra";
-    const yearLines = groupedLines.get(userYear) || [];
+    const yearBoxes = groupedBoxes.get(userYear) || [];
 
     if (meal) {
       updatedCount++;
@@ -647,13 +747,6 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
       totalDinner += dinnerCount;
       totalExtraLunch += extraL;
       totalExtraDinner += extraD;
-
-      const lunchIcon = meal.lunch ? "✅" : "❌";
-      const dinnerIcon = meal.dinner ? "✅" : "❌";
-      let lunchStr = lunchIcon;
-      if (extraL > 0) lunchStr += `+${extraL}`;
-      let dinnerStr = dinnerIcon;
-      if (extraD > 0) dinnerStr += `+${extraD}`;
 
       const rawExtraKeys = [
         ...(meal.lunch_extra_option || "").split(",").map((v: string) => v.trim()).filter(Boolean),
@@ -675,54 +768,68 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
       }
 
       const specialLabels = userSpecialMap.get(p.user_id) || [];
-      const countedLabels = Array.from(keyCounts.entries()).map(([key, count]) => {
-        const label = EXTRA_LABEL_MAP[key] || key;
+      const shortLabels = Array.from(keyCounts.entries()).map(([key, count]) => {
+        const label = EXTRA_SHORT_LABEL[key] || EXTRA_LABEL_MAP[key] || key;
         return count > 1 ? `${count}×${label}` : label;
       });
-      const allExtra = [...countedLabels, ...specialLabels.map(escapeHtml)];
-      const extraText = allExtra.length > 0 ? ` (🍖 ${allExtra.join(" · ")})` : "";
+      const allExtraLabels = [...shortLabels, ...specialLabels.map(escapeHtml)];
 
-      yearLines.push(`  • [${rollLabel}] <b>${escapeHtml(shortName)}</b> — ☀️ ${lunchStr} · 🌙 ${dinnerStr}${extraText}`);
+      yearBoxes.push(
+        memberBox({
+          name: shortName,
+          roll: rollLabel,
+          updated: true,
+          lunchOn: meal.lunch,
+          dinnerOn: meal.dinner,
+          extraLunch: extraL,
+          extraDinner: extraD,
+          extraLabels: allExtraLabels,
+        })
+      );
     } else {
       notUpdatedCount++;
-      let extraInfo = "";
+      let note = "";
       if (todayMeal) {
         const wasLunchOn = todayMeal.lunch;
         const wasDinnerOn = todayMeal.dinner;
         if (wasLunchOn && wasDinnerOn) {
-          extraInfo = " (আজ L✅ D✅)";
+          note = "আজ L✅ D✅";
         } else if (wasLunchOn) {
-          extraInfo = " (আজ L✅)";
+          note = "আজ L✅";
         } else if (wasDinnerOn) {
-          extraInfo = " (আজ D✅)";
+          note = "আজ D✅";
         } else {
-          extraInfo = " (আজও বন্ধ)";
+          note = "আজও বন্ধ";
           warnings.push(p.full_name);
         }
       } else {
         warnings.push(p.full_name);
       }
 
-      yearLines.push(`  • [${rollLabel}] 🔴 <b>${escapeHtml(shortName)}</b> — আপডেট দেয়নি${extraInfo}`);
+      yearBoxes.push(
+        memberBox({ name: shortName, roll: rollLabel, updated: false, note: note || undefined })
+      );
     }
-    groupedLines.set(userYear, yearLines);
+    groupedBoxes.set(userYear, yearBoxes);
   });
 
-  // Build message
-  let msg = "";
+  // Build the summary as one or more messages — one box per member makes
+  // it far longer than Telegram's 4096-char limit, so chunkSummaryBlocks
+  // splits it (header/stats in the first message, member boxes flow on).
+  const blocks: Array<{ text: string; heading?: string }> = [];
 
   if (bannerUpdateText) {
-    msg += `⚡ ${bannerUpdateText}\n`;
-    msg += `━━━━━━━━━━━━━━━━━━━━\n\n`;
+    blocks.push({ text: `⚡ ${bannerUpdateText}\n━━━━━━━━━━━━━━━━━━━━` });
   }
 
   // Header box (monospace <pre> so the borders line up on phones)
-  msg += tgBox([
-    "🍽️ মিল রিপোর্ট",
-    `📅 ${formattedTomorrow}`,
-    `🕐 রিপোর্ট ${timeStr} · ⏳ বাকি ${remainingMinutes} মিনিট`,
-  ]);
-  msg += `\n\n`;
+  blocks.push({
+    text: tgBox([
+      "🍽️ মিল রিপোর্ট",
+      `📅 ${formattedTomorrow}`,
+      `🕐 রিপোর্ট ${timeStr} · ⏳ বাকি ${remainingMinutes} মিনিট`,
+    ]),
+  });
 
   // Summary stats box
   const statLines = [`🟢 আপডেট দিয়েছে: ${updatedCount}/${profiles.length} জন`];
@@ -736,9 +843,7 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
   if (totalExtraLunch > 0 || totalExtraDinner > 0) {
     statLines.push(`🧾 অতিরিক্ত — লাঞ্চ: ${totalExtraLunch} · ডিনার: ${totalExtraDinner}`);
   }
-  msg += `📊 <b>সারসংক্ষেপ</b>\n`;
-  msg += tgBox(statLines);
-  msg += `\n`;
+  blocks.push({ text: `📊 <b>সারসংক্ষেপ</b>\n${tgBox(statLines)}` });
 
   // Extra Food items summary
   const EXTRA_SUMMARY_ORDER = [
@@ -765,41 +870,35 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
   });
 
   if (extraItems.length > 0) {
-    msg += `\n🍳 <b>অতিরিক্ত অপশন</b>\n`;
-    msg += tgBox(extraItems);
-    msg += `\n`;
+    blocks.push({ text: `🍳 <b>অতিরিক্ত অপশন</b>\n${tgBox(extraItems)}` });
   }
 
-  // Batches
-  let memberListMessage = "";
+  // Member boxes, grouped by batch — one box per member, per roll.
+  blocks.push({ text: `━━━━━━━━━━━━━━━━━━━━\n👥 <b>সদস্য তালিকা</b> <i>(ব্যাচ অনুযায়ী)</i>` });
   YEAR_ORDER.forEach((year) => {
-    const yearLines = groupedLines.get(year) || [];
-    if (yearLines.length > 0) {
-      memberListMessage += `\n🎓 <b>${YEAR_LABELS[year]}:</b>\n`;
-      memberListMessage += yearLines.join("\n") + "\n";
-    }
+    const yearBoxes = groupedBoxes.get(year) || [];
+    yearBoxes.forEach((box, i) => {
+      blocks.push({ text: box, heading: i === 0 ? `🎓 <b>${YEAR_LABELS[year]}:</b>` : undefined });
+    });
   });
 
-  msg += `\n━━━━━━━━━━━━━━━━━━━━\n`;
-  msg += `👥 <b>সদস্য তালিকা</b> <i>(ব্যাচ অনুযায়ী)</i>\n`;
-  msg += memberListMessage;
-
   if (warnings.length > 0) {
-    msg += `\n🚨 <b>সতর্কতা</b>\n`;
-    msg += `আজ OFF ছিল কিন্তু আগামীকালের আপডেট দেয়নি:\n`;
-    warnings.forEach((name) => {
-      msg += `⚠️ ${escapeHtml(name)}\n`;
+    blocks.push({
+      text:
+        `🚨 <b>সতর্কতা</b>\nআজ OFF ছিল কিন্তু আগামীকালের আপডেট দেয়নি:\n` +
+        warnings.map((name) => `⚠️ ${escapeHtml(name)}`).join("\n"),
     });
   }
 
-  msg += `\n━━━━━━━━━━━━━━━━━━━━\n`;
-  if (notUpdatedCount > 0) {
-    msg += `⚠️ <i>মিল আপডেট দিন — রাত ১০টার পর বন্ধ হয়ে যাবে।</i>`;
-  } else {
-    msg += `🎉 <i>সবাই সফলভাবে মিল আপডেট সম্পন্ন করেছেন!</i>`;
-  }
+  blocks.push({
+    text:
+      `━━━━━━━━━━━━━━━━━━━━\n` +
+      (notUpdatedCount > 0
+        ? `⚠️ <i>মিল আপডেট দিন — রাত ১০টার পর বন্ধ হয়ে যাবে।</i>`
+        : `🎉 <i>সবাই সফলভাবে মিল আপডেট সম্পন্ন করেছেন!</i>`),
+  });
 
-  return msg;
+  return chunkSummaryBlocks(blocks);
 }
 
 Deno.serve(async (req) => {
@@ -1136,7 +1235,10 @@ Deno.serve(async (req) => {
 
     // B. Handle /summary or summary command
     if (parsed.isSummary) {
-      const summaryText = await buildAllBatchSummary(supabase, tomorrowStr);
+      // The summary comes back as chunks (one box per member is far longer
+      // than Telegram's 4096-char limit). Send them in order; only the
+      // first message is pinned and remembered as the last summary.
+      const summaryChunks = await buildAllBatchSummary(supabase, tomorrowStr);
 
       if (isGroup) {
         // Auto-delete previous summary message
@@ -1144,8 +1246,11 @@ Deno.serve(async (req) => {
           await deleteTelegramMessage(chatId, settings.telegram_last_summary_message_id);
         }
 
-        const summaryReply = await sendTelegramReply(chatId, summaryText, undefined, true);
-        const summaryMsgId = summaryReply?.result?.message_id;
+        let summaryMsgId;
+        for (const chunk of summaryChunks) {
+          const summaryReply = await sendTelegramReply(chatId, chunk, undefined, true);
+          if (!summaryMsgId) summaryMsgId = summaryReply?.result?.message_id;
+        }
 
         if (summaryMsgId) {
           try {
@@ -1165,7 +1270,9 @@ Deno.serve(async (req) => {
           await supabase.from("app_settings").update({ telegram_last_summary_message_id: String(summaryMsgId) }).eq("id", 1);
         }
       } else {
-        await sendTelegramReply(chatId, summaryText, messageId);
+        for (let i = 0; i < summaryChunks.length; i++) {
+          await sendTelegramReply(chatId, summaryChunks[i], i === 0 ? messageId : undefined);
+        }
       }
 
       return new Response(JSON.stringify({ ok: true, type: "summary" }), { headers: corsHeaders });
@@ -1501,8 +1608,8 @@ Deno.serve(async (req) => {
 
     const bannerText = `<b>আপডেট সম্পন্ন!</b> রোল <b>${escapeHtml(profile.roll_number)}</b> (${escapeHtml(profile.full_name.split(" ")[0])}) — ☀️ ${lunchDisplay} · 🌙 ${dinnerDisplay}${foodExtraBanner}`;
 
-    // 3. Generate Complete All-Batch List
-    const fullAllBatchSummary = await buildAllBatchSummary(supabase, tomorrowStr, bannerText);
+    // 3. Generate Complete All-Batch List (chunked — one box per member)
+    const fullAllBatchChunks = await buildAllBatchSummary(supabase, tomorrowStr, bannerText);
 
     if (isGroup) {
       // Delete previous summary message if any
@@ -1510,9 +1617,12 @@ Deno.serve(async (req) => {
         await deleteTelegramMessage(chatId, settings.telegram_last_summary_message_id);
       }
 
-      // Send silent new message
-      const sendResp = await sendTelegramReply(chatId, fullAllBatchSummary, undefined, true);
-      const newMsgId = sendResp?.result?.message_id;
+      // Send silent new messages, in order; only the first is pinned.
+      let newMsgId;
+      for (const chunk of fullAllBatchChunks) {
+        const sendResp = await sendTelegramReply(chatId, chunk, undefined, true);
+        if (!newMsgId) newMsgId = sendResp?.result?.message_id;
+      }
 
       if (newMsgId) {
         // Unpin previous & Pin new message silently
@@ -1536,7 +1646,9 @@ Deno.serve(async (req) => {
       }
     } else {
       // Private message response
-      await sendTelegramReply(chatId, fullAllBatchSummary, messageId);
+      for (let i = 0; i < fullAllBatchChunks.length; i++) {
+        await sendTelegramReply(chatId, fullAllBatchChunks[i], i === 0 ? messageId : undefined);
+      }
     }
 
     return new Response(
