@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
 import { KeyRound, Loader2, Eye, EyeOff } from 'lucide-react';
+import CampusBackdrop from '@/components/meal/CampusBackdrop';
 
 export default function ResetPassword() {
   const [password, setPassword] = useState('');
@@ -79,8 +80,9 @@ export default function ResetPassword() {
 
   if (status === 'checking') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background p-4">
-        <Card className="w-full max-w-md text-center">
+      <div className="min-h-screen flex items-center justify-center bg-background p-4 relative">
+      <CampusBackdrop />
+        <Card className="relative z-10 w-full max-w-md text-center">
           <CardContent className="pt-6 flex flex-col items-center gap-3">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
             <p className="text-muted-foreground font-bengali">লিংক যাচাই করা হচ্ছে...</p>
@@ -92,8 +94,9 @@ export default function ResetPassword() {
 
   if (status === 'invalid') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background p-4">
-        <Card className="w-full max-w-md text-center">
+      <div className="min-h-screen flex items-center justify-center bg-background p-4 relative">
+      <CampusBackdrop />
+        <Card className="relative z-10 w-full max-w-md text-center">
           <CardContent className="pt-6">
             <p className="text-muted-foreground font-bengali">অবৈধ বা মেয়াদোত্তীর্ণ লিংক। অনুগ্রহ করে আবার পাসওয়ার্ড রিসেট করুন।</p>
             <Button className="mt-4 font-bengali" onClick={() => navigate('/auth')}>লগইনে ফিরে যান</Button>
@@ -104,8 +107,9 @@ export default function ResetPassword() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <Card className="w-full max-w-md">
+    <div className="min-h-screen flex items-center justify-center bg-background p-4 relative">
+      <CampusBackdrop />
+      <Card className="relative z-10 w-full max-w-md">
         <CardHeader className="text-center">
           <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-xl bg-primary">
             <KeyRound className="h-7 w-7 text-primary-foreground" />

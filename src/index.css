@@ -865,3 +865,62 @@ input:focus, select:focus, textarea:focus {
 }
 .bg-pulse-slow { animation: bg-pulse 6s ease-in-out infinite; }
 
+
+/* ===== MOBILE DASHBOARD UPGRADES (phone-only) =====
+   Added for the student/admin phone dashboards:
+   - 16px form font-size stops iOS auto-zoom on focus
+   - transparent tap highlight + no vertical overscroll bounce
+   - scroll-padding-top keeps anchored content clear of the sticky header
+   - reduced-motion users get the heavy animations switched off */
+@media (max-width: 640px) {
+  input, select, textarea {
+    font-size: 16px;
+  }
+  * {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    overscroll-behavior-y: none;
+  }
+  html {
+    scroll-padding-top: 72px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
+/* ===== ADMIN HERO — CAMPUS PHOTO CROSSFADE + KEN BURNS =====
+   Reuses the existing .smc-slide-1..5 crossfade keyframes (25s cycle).
+   The slow pan-zoom runs on the slideshow wrapper so it composes with
+   the per-slide opacity crossfade. prefers-reduced-motion (above)
+   switches all of this off. */
+@keyframes hero-kenburns {
+  from { transform: scale(1) translate(0, 0); }
+  to   { transform: scale(1.12) translate(-1.5%, -1%); }
+}
+
+/* The class was missing — only the keyframes existed, so the admin hero
+   (and now CampusBackdrop) never actually panned/zoomed. */
+.hero-kenburns {
+  animation: hero-kenburns 26s ease-in-out infinite alternate;
+}
+
+/* ===== SMOOTH MOMENTUM SCROLL BOX (admin member table, phones) =====
+   -webkit-overflow-scrolling gives iOS its native momentum scroll;
+   overscroll-behavior: contain stops the inner box yanking the page
+   when it hits its edge; scroll-behavior: smooth for anchor jumps. */
+.smooth-scroll-box {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+}

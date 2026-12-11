@@ -13,6 +13,7 @@ import { useTheme } from 'next-themes';
 import { generateMealExcel } from '@/lib/excelGenerator';
 import { isDefaultFeastDay } from '@/lib/feastDay';
 import { playClickSound, playSuccessSound } from '@/lib/sounds';
+import CampusBackdrop from '@/components/meal/CampusBackdrop';
 
 export default function Auth() {
   const [loading, setLoading] = useState(false);
@@ -290,12 +291,8 @@ export default function Auth() {
         </Button>
       </div>
 
-      {/* Subtle clean ambient lighting */}
-      <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-        <div className="absolute -top-40 left-1/2 -translate-x-1/2 w-[600px] h-[300px] bg-emerald-500/10 dark:bg-emerald-500/8 rounded-full blur-3xl" />
-        <div className="absolute top-1/3 -right-40 w-[500px] h-[300px] bg-sky-500/5 dark:bg-sky-500/4 rounded-full blur-3xl" />
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800a_1px,transparent_1px),linear-gradient(to_bottom,#8080800a_1px,transparent_1px)] bg-[size:24px_24px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]" />
-      </div>
+      {/* Campus photos + vivid emerald/teal/sky wash behind the login card */}
+      <CampusBackdrop />
 
       {/* ══════ MAIN CONTENT ══════ */}
       <div className="relative z-10 flex min-h-screen items-center justify-center p-4">

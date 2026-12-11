@@ -13,12 +13,12 @@ export default function AppHeader() {
     <header className="sticky top-0 z-50 backdrop-blur-xl bg-white/85 dark:bg-[#0B0F17]/85 border-b border-slate-200/80 dark:border-slate-800/80 transition-colors">
       <div className="container mx-auto px-4 sm:px-6 py-3 flex items-center justify-between max-w-6xl">
         {/* Brand */}
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm shadow-emerald-600/20">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm shadow-emerald-600/20">
             <UtensilsCrossed className="h-5 w-5" />
           </div>
-          <div>
-            <h1 className="text-base sm:text-lg font-bold font-bengali tracking-tight text-slate-900 dark:text-slate-100 leading-tight">
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-lg font-bold font-bengali tracking-tight text-slate-900 dark:text-slate-100 leading-tight truncate">
               সাতক্ষীরা মেডিকেল কলেজ
             </h1>
             <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 font-bengali">
@@ -38,7 +38,7 @@ export default function AppHeader() {
                 playClickSound();
                 if (adminMode) disableAdminMode(); else enableAdminMode();
               }}
-              className={`font-bengali h-8 text-xs px-3 rounded-lg border transition-all ${
+              className={`font-bengali h-8 text-xs px-2 sm:px-3 rounded-lg border transition-all ${
                 adminMode
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800'
                   : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800'
@@ -46,13 +46,13 @@ export default function AppHeader() {
             >
               {adminMode ? (
                 <>
-                  <GraduationCap className="h-3.5 w-3.5 mr-1.5" />
-                  <span>ছাত্র ভিউ</span>
+                  <GraduationCap className="h-3.5 w-3.5 sm:mr-1.5" />
+                  <span className="hidden sm:inline">ছাত্র ভিউ</span>
                 </>
               ) : (
                 <>
-                  <Settings className="h-3.5 w-3.5 mr-1.5" />
-                  <span>ম্যানেজার ভিউ</span>
+                  <Settings className="h-3.5 w-3.5 sm:mr-1.5" />
+                  <span className="hidden sm:inline">ম্যানেজার ভিউ</span>
                 </>
               )}
             </Button>
