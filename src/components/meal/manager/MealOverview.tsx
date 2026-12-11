@@ -55,7 +55,7 @@ const parseOptionLabels = (raw?: string | null): string[] =>
     .filter(Boolean)
     .map(v => EXTRA_OPTIONS_MAP[v] || v);
 
-export default function MealOverview() {
+export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats: { totalLunch: number; totalDinner: number; totalMembers: number; monthTotalMeals: number }) => void }) {
   const { user, isManager, isAdmin } = useAuth();
   const [stats, setStats] = useState({ totalLunch: 0, totalDinner: 0, totalMembers: 0, monthTotalMeals: 0 });
   const [selectedDate, setSelectedDate] = useState(format(addDays(new Date(), 1), 'yyyy-MM-dd'));
@@ -120,6 +120,10 @@ export default function MealOverview() {
   };
 
   useEffect(() => { fetchStats(); fetchDateMeals(); }, [selectedDate]);
+
+  // Share the already-fetched stats with the admin hero banner in
+  // ManagerDashboard — no extra Supabase query, just the same numbers.
+  useEffect(() => { onStatsChange?.(stats); }, [stats, onStatsChange]);
 
   // Realtime updates
   useEffect(() => {
@@ -255,7 +259,7 @@ export default function MealOverview() {
 
       <div className="flex items-center gap-3 flex-wrap">
         <Calendar className="h-5 w-5 text-primary" />
-        <Input type="date" value={selectedDate} onChange={e => setSelectedDate(e.target.value)} className="w-auto" />
+        <Input type="date" value={selectedDate} onChange={e => setSelectedDate(e.target.value)} className="w-auto min-h-[44px]" />
         <Badge variant="outline" className="font-bengali">{format(new Date(selectedDate), 'dd MMMM yyyy')}</Badge>
         {isFeastDay(selectedDate) && <Badge variant="destructive" className="font-bengali">Feast Day</Badge>}
         {canEdit && (
@@ -323,12 +327,12 @@ export default function MealOverview() {
         <CardContent className="space-y-3">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input placeholder="নাম খুঁজুন..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pl-9" />
+            <Input placeholder="নাম খুঁজুন..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pl-9 min-h-[44px]" />
           </div>
 
           <div className="rounded-lg border overflow-auto max-h-[500px]">
-            <Table>
-              <TableHeader>
+            <Table className="min-w-[640px]">
+              <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-white dark:[&_th]:bg-slate-900">
                 <TableRow>
                   <TableHead className="font-bengali">নাম</TableHead>
                   <TableHead className="font-bengali text-center">Batch</TableHead>
@@ -426,16 +430,16 @@ export default function MealOverview() {
                           <div className="flex items-center justify-center gap-1">
                             {lunchExtras.length > 0 ? (
                               <>
-                                <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => updateExtraQuantity(lunchExtras[0].id, lunchExtras[0].quantity - 1)}>
+                                <Button size="icon" variant="ghost" className="h-9 w-9 sm:h-6 sm:w-6" onClick={() => updateExtraQuantity(lunchExtras[0].id, lunchExtras[0].quantity - 1)}>
                                   <Minus className="h-3 w-3" />
                                 </Button>
                                 <span className="text-sm font-medium w-5 text-center">{extraLunchQty}</span>
-                                <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => updateExtraQuantity(lunchExtras[0].id, lunchExtras[0].quantity + 1)}>
+                                <Button size="icon" variant="ghost" className="h-9 w-9 sm:h-6 sm:w-6" onClick={() => updateExtraQuantity(lunchExtras[0].id, lunchExtras[0].quantity + 1)}>
                                   <Plus className="h-3 w-3" />
                                 </Button>
                               </>
                             ) : (
-                              <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => addExtraMeal(p.user_id, 'lunch')}>
+                              <Button size="icon" variant="ghost" className="h-9 w-9 sm:h-6 sm:w-6" onClick={() => addExtraMeal(p.user_id, 'lunch')}>
                                 <Plus className="h-3 w-3 text-muted-foreground" />
                               </Button>
                             )}
@@ -450,16 +454,16 @@ export default function MealOverview() {
                           <div className="flex items-center justify-center gap-1">
                             {dinnerExtras.length > 0 ? (
                               <>
-                                <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => updateExtraQuantity(dinnerExtras[0].id, dinnerExtras[0].quantity - 1)}>
+                                <Button size="icon" variant="ghost" className="h-9 w-9 sm:h-6 sm:w-6" onClick={() => updateExtraQuantity(dinnerExtras[0].id, dinnerExtras[0].quantity - 1)}>
                                   <Minus className="h-3 w-3" />
                                 </Button>
                                 <span className="text-sm font-medium w-5 text-center">{extraDinnerQty}</span>
-                                <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => updateExtraQuantity(dinnerExtras[0].id, dinnerExtras[0].quantity + 1)}>
+                                <Button size="icon" variant="ghost" className="h-9 w-9 sm:h-6 sm:w-6" onClick={() => updateExtraQuantity(dinnerExtras[0].id, dinnerExtras[0].quantity + 1)}>
                                   <Plus className="h-3 w-3" />
                                 </Button>
                               </>
                             ) : (
-                              <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => addExtraMeal(p.user_id, 'dinner')}>
+                              <Button size="icon" variant="ghost" className="h-9 w-9 sm:h-6 sm:w-6" onClick={() => addExtraMeal(p.user_id, 'dinner')}>
                                 <Plus className="h-3 w-3 text-muted-foreground" />
                               </Button>
                             )}

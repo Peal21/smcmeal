@@ -80,6 +80,39 @@ function isCutoffPassed(cutoff: CutoffTime): boolean {
   return getCutoffPhase(cutoff) === 'locked';
 }
 
+// Mobile perf: the countdown banner owns its own 1s timer, so the whole
+// 1742-line dashboard no longer re-renders every second. It only renders
+// during the countdown phase; otherwise it returns null.
+function CountdownBanner({ cutoffTime }: { cutoffTime: CutoffTime }) {
+  const [countdown, setCountdown] = useState(getCountdownRemaining(cutoffTime));
+
+  useEffect(() => {
+    const timer = setInterval(() => setCountdown(getCountdownRemaining(cutoffTime)), 1000);
+    return () => clearInterval(timer);
+  }, [cutoffTime]);
+
+  if (getCutoffPhase(cutoffTime) !== 'countdown') return null;
+
+  return (
+    <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/80 dark:bg-rose-950/20 p-4 text-rose-900 dark:text-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex items-center gap-2.5">
+        <Timer className="h-5 w-5 text-rose-600 flex-shrink-0 animate-pulse" />
+        <div>
+          <p className="text-sm font-semibold font-bengali">
+            কাটঅফ সময় শেষ হতে বাকি: <span className="font-mono font-bold text-rose-700 dark:text-rose-300">{countdown.text}</span>
+          </p>
+          <p className="text-xs text-rose-600/80 dark:text-rose-400 font-bengali">
+            রাত {`${String(cutoffTime.hour).padStart(2, '0')}:${String(cutoffTime.minute).padStart(2, '0')}`} টার পূর্বে আপনার মিল আপডেট সম্পন্ন করুন।
+          </p>
+        </div>
+      </div>
+      <div className="w-full sm:w-40 h-2 bg-rose-200 dark:bg-rose-900/50 rounded-full overflow-hidden self-center">
+        <div className="h-full bg-rose-600 rounded-full transition-all duration-1000" style={{ width: `${countdown.progress}%` }} />
+      </div>
+    </div>
+  );
+}
+
 export default function StudentDashboard() {
   const { user, profile, isManager, isAdmin } = useAuth();
   const privileged = isManager || isAdmin;
@@ -494,7 +527,6 @@ export default function StudentDashboard() {
   }, [user]);
 
   const [phase, setPhase] = useState<CutoffPhase>(getCutoffPhase(cutoffTime));
-  const [countdown, setCountdown] = useState(getCountdownRemaining(cutoffTime));
 
   // Request notification permission on mount
   useEffect(() => {
@@ -503,11 +535,14 @@ export default function StudentDashboard() {
     }
   }, []);
 
+  // Phase only changes at cutoff boundaries, so a 30s check is enough here.
+  // The per-second countdown lives in <CountdownBanner /> (its own timer).
+  // A 30s interval still lands inside the 21:00 / 21:45 minutes, so the
+  // local notifications below keep firing.
   useEffect(() => {
     const timer = setInterval(() => {
       const newPhase = getCutoffPhase(cutoffTime);
       setPhase(newPhase);
-      setCountdown(getCountdownRemaining(cutoffTime));
 
       // Send notifications at 9:00 PM and 9:45 PM
       const now = new Date();
@@ -522,7 +557,7 @@ export default function StudentDashboard() {
         notified945.current = true;
         sendNotification('🚨 মিল আপডেটের সময় শেষ হচ্ছে!', 'আর মাত্র ১৫ মিনিট! এখনই meal update দিন!');
       }
-    }, 1000);
+    }, 30000);
     return () => clearInterval(timer);
   }, [cutoffTime]);
 
@@ -883,7 +918,7 @@ export default function StudentDashboard() {
   const selectedExtras = getSelectedExtras();
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-28 md:pb-6">
       {/* ── Top Profile & Campus Banner ── */}
       <div className="bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm transition-all">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -989,24 +1024,7 @@ export default function StudentDashboard() {
       </Dialog>
 
       {/* ── Cutoff Countdown Banner (Clean & Non-distracting) ── */}
-      {phase === 'countdown' && (
-        <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/80 dark:bg-rose-950/20 p-4 text-rose-900 dark:text-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <Timer className="h-5 w-5 text-rose-600 flex-shrink-0 animate-pulse" />
-            <div>
-              <p className="text-sm font-semibold font-bengali">
-                কাটঅফ সময় শেষ হতে বাকি: <span className="font-mono font-bold text-rose-700 dark:text-rose-300">{countdown.text}</span>
-              </p>
-              <p className="text-xs text-rose-600/80 dark:text-rose-400 font-bengali">
-                রাত {`${String(cutoffTime.hour).padStart(2, '0')}:${String(cutoffTime.minute).padStart(2, '0')}`} টার পূর্বে আপনার মিল আপডেট সম্পন্ন করুন।
-              </p>
-            </div>
-          </div>
-          <div className="w-full sm:w-40 h-2 bg-rose-200 dark:bg-rose-900/50 rounded-full overflow-hidden self-center">
-            <div className="h-full bg-rose-600 rounded-full transition-all duration-1000" style={{ width: `${countdown.progress}%` }} />
-          </div>
-        </div>
-      )}
+      <CountdownBanner cutoffTime={cutoffTime} />
 
       {/* ── Locked Alert ── */}
       {phase === 'locked' && (
@@ -1054,7 +1072,7 @@ export default function StudentDashboard() {
               {EXTRA_OPTIONS.map(o => (
                 <label 
                   key={o.value} 
-                  className={`flex items-center gap-2 p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${
+                  className={`flex items-center gap-2 min-h-[44px] p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${
                     selectedExtras.includes(o.value)
                       ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200'
                       : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
@@ -1088,7 +1106,7 @@ export default function StudentDashboard() {
                   handleMealRowToggle('lunch');
                 }
               }}
-              className={`flex items-center justify-between p-4 rounded-xl border transition-all cursor-pointer ${
+              className={`flex items-center justify-between min-h-[72px] p-4 rounded-xl border transition-all cursor-pointer ${
                 todayMeal?.lunch 
                   ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300/80 dark:border-emerald-800/80' 
                   : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-800'
@@ -1118,7 +1136,7 @@ export default function StudentDashboard() {
                 checked={todayMeal?.lunch || false}
                 onCheckedChange={() => handleMealRowToggle('lunch')}
                 onClick={(e) => e.stopPropagation()}
-                className="relative z-10 data-[state=checked]:bg-emerald-600"
+                className="relative z-10 scale-125 origin-right data-[state=checked]:bg-emerald-600"
                 disabled={cutoff}
               />
             </div>
@@ -1138,7 +1156,7 @@ export default function StudentDashboard() {
                   handleMealRowToggle('dinner');
                 }
               }}
-              className={`flex items-center justify-between p-4 rounded-xl border transition-all cursor-pointer ${
+              className={`flex items-center justify-between min-h-[72px] p-4 rounded-xl border transition-all cursor-pointer ${
                 todayMeal?.dinner 
                   ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300/80 dark:border-emerald-800/80' 
                   : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-800'
@@ -1168,7 +1186,7 @@ export default function StudentDashboard() {
                 checked={todayMeal?.dinner || false}
                 onCheckedChange={() => handleMealRowToggle('dinner')}
                 onClick={(e) => e.stopPropagation()}
-                className="relative z-10 data-[state=checked]:bg-emerald-600"
+                className="relative z-10 scale-125 origin-right data-[state=checked]:bg-emerald-600"
                 disabled={cutoff}
               />
             </div>
@@ -1256,7 +1274,7 @@ export default function StudentDashboard() {
                 type="button"
                 variant="outline"
                 size="icon"
-                className="h-8 w-8 rounded-lg"
+                className="h-11 w-11 sm:h-8 sm:w-8 rounded-lg"
                 onClick={() => handleDecTomorrowExtra('lunch')}
                 disabled={!tomorrowExtraLunch || cutoff}
               >
@@ -1269,7 +1287,7 @@ export default function StudentDashboard() {
                 type="button"
                 variant="outline"
                 size="icon"
-                className="h-8 w-8 rounded-lg"
+                className="h-11 w-11 sm:h-8 sm:w-8 rounded-lg"
                 onClick={() => handleIncTomorrowExtra('lunch')}
                 disabled={cutoff}
               >
@@ -1330,7 +1348,7 @@ export default function StudentDashboard() {
                 type="button"
                 variant="outline"
                 size="icon"
-                className="h-8 w-8 rounded-lg"
+                className="h-11 w-11 sm:h-8 sm:w-8 rounded-lg"
                 onClick={() => handleDecTomorrowExtra('dinner')}
                 disabled={!tomorrowExtraDinner || cutoff}
               >
@@ -1343,7 +1361,7 @@ export default function StudentDashboard() {
                 type="button"
                 variant="outline"
                 size="icon"
-                className="h-8 w-8 rounded-lg"
+                className="h-11 w-11 sm:h-8 sm:w-8 rounded-lg"
                 onClick={() => handleIncTomorrowExtra('dinner')}
                 disabled={cutoff}
               >
@@ -1443,7 +1461,7 @@ export default function StudentDashboard() {
                 type="date"
                 value={newOffStart}
                 onChange={e => setNewOffStart(e.target.value)}
-                className="font-bengali text-sm bg-background/50"
+                className="font-bengali text-sm bg-background/50 min-h-[44px]"
               />
             </div>
             <div>
@@ -1452,7 +1470,7 @@ export default function StudentDashboard() {
                 type="date"
                 value={newOffEnd}
                 onChange={e => setNewOffEnd(e.target.value)}
-                className="font-bengali text-sm bg-background/50"
+                className="font-bengali text-sm bg-background/50 min-h-[44px]"
               />
             </div>
           </div>
@@ -1503,7 +1521,7 @@ export default function StudentDashboard() {
           { icon: Wallet, value: `৳${monthStats.totalPaid}`, label: 'জমা দিয়েছি', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/50' },
           { icon: Wallet, value: `৳${Math.abs(monthStats.totalDue).toFixed(0)}`, label: monthStats.totalDue > 0 ? 'বর্তমান বকেয়া' : 'পাবে', color: monthStats.totalDue > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400', bg: monthStats.totalDue > 0 ? 'bg-rose-50 dark:bg-rose-950/50' : 'bg-emerald-50 dark:bg-emerald-950/50' },
         ].map((stat, i) => (
-          <div key={i} className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-4 shadow-xs flex flex-col justify-between">
+          <div key={i} className={`bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-4 shadow-xs flex flex-col justify-between ${i === 4 ? 'col-span-2 sm:col-span-1' : ''}`}>
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-medium font-bengali text-slate-500 dark:text-slate-400">{stat.label}</span>
               <div className={`h-7 w-7 rounded-lg ${stat.bg} flex items-center justify-center ${stat.color}`}>
@@ -1552,8 +1570,8 @@ export default function StudentDashboard() {
         {showHistory && (
           <CardContent className="animate-fade-in">
             <div className="rounded-xl border overflow-auto">
-              <Table>
-                <TableHeader>
+              <Table className="min-w-[560px]">
+                <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-white dark:[&_th]:bg-slate-900">
                   <TableRow>
                     <TableHead className="font-bengali text-xs">তারিখ</TableHead>
                     <TableHead className="font-bengali text-xs text-center">বার</TableHead>
@@ -1703,9 +1721,9 @@ export default function StudentDashboard() {
                 <div key={o.value} className={`flex items-center justify-between gap-2 p-2.5 rounded-lg border ${count > 0 ? 'border-primary/40 bg-primary/5' : 'border-transparent hover:border-accent/20 hover:bg-accent/10'}`}>
                   <span className="font-bengali text-sm">{o.label}</span>
                   <div className="flex items-center gap-2">
-                    <Button type="button" size="icon" variant="outline" className="h-7 w-7" onClick={() => decExtraItem(o.value)} disabled={count === 0}>−</Button>
+                    <Button type="button" size="icon" variant="outline" className="h-10 w-10 sm:h-7 sm:w-7" onClick={() => decExtraItem(o.value)} disabled={count === 0}>−</Button>
                     <span className="w-6 text-center font-bold text-sm">{count}</span>
-                    <Button type="button" size="icon" variant="outline" className="h-7 w-7" onClick={() => incExtraItem(o.value)}>+</Button>
+                    <Button type="button" size="icon" variant="outline" className="h-10 w-10 sm:h-7 sm:w-7" onClick={() => incExtraItem(o.value)}>+</Button>
                   </div>
                 </div>
               );
@@ -1737,6 +1755,40 @@ export default function StudentDashboard() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* ── Mobile quick-action bar (phones only) ── */}
+      <div className="fixed inset-x-0 bottom-0 z-40 md:hidden border-t border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md">
+        <div className="grid grid-cols-2 gap-2 px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
+          <button
+            type="button"
+            onClick={() => handleMealRowToggle('lunch')}
+            disabled={cutoff}
+            aria-pressed={todayMeal?.lunch || false}
+            className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-xl font-bengali transition-colors disabled:opacity-50 ${
+              todayMeal?.lunch
+                ? 'bg-emerald-600 text-white'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            <Sun className="h-5 w-5" />
+            <span className="text-sm font-semibold leading-none">লাঞ্চ — {todayMeal?.lunch ? 'চালু' : 'বন্ধ'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleMealRowToggle('dinner')}
+            disabled={cutoff}
+            aria-pressed={todayMeal?.dinner || false}
+            className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-xl font-bengali transition-colors disabled:opacity-50 ${
+              todayMeal?.dinner
+                ? 'bg-indigo-600 text-white'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            <Moon className="h-5 w-5" />
+            <span className="text-sm font-semibold leading-none">ডিনার — {todayMeal?.dinner ? 'চালু' : 'বন্ধ'}</span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
