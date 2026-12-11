@@ -2,12 +2,15 @@ import { useAuth } from '@/hooks/useAuth';
 import StudentDashboard from '@/components/meal/StudentDashboard';
 import ManagerDashboard from '@/components/meal/ManagerDashboard';
 import AppHeader from '@/components/meal/AppHeader';
+import CampusBackdrop from '@/components/meal/CampusBackdrop';
 
 export default function Dashboard() {
   const { isManager, isAdmin, isHistoricalManager, adminMode } = useAuth();
 
   return (
-    <div className="min-h-screen bg-canvas text-foreground relative selection:bg-brand-100 selection:text-brand-700">
+    <div className="min-h-screen bg-canvas/70 text-foreground relative selection:bg-brand-100 selection:text-brand-700">
+      {/* Living background: aurora drift + crossfading campus photos */}
+      <CampusBackdrop />
       {/* Main Content */}
       <div className="relative z-10 flex flex-col min-h-screen">
         <AppHeader />

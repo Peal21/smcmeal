@@ -66,7 +66,7 @@ export default function SpecialDayItems() {
   if (items.length === 0) return null;
 
   return (
-    <Card className="border border-hairline bg-surface shadow-xs rounded-2xl overflow-hidden">
+    <Card className="lift animate-fade-up border border-hairline bg-surface shadow-xs rounded-2xl overflow-hidden">
       <CardHeader className="border-b border-hairline pb-3">
         <CardTitle className="font-bengali flex items-center gap-2 text-base sm:text-lg text-ink">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700">

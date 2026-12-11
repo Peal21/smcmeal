@@ -1,4 +1,5 @@
 import { useAuth } from '@/hooks/useAuth';
+import { useScrolled } from '@/hooks/useScrolled';
 import { Button } from '@/components/ui/button';
 import { UtensilsCrossed, LogOut, User, Sun, Moon, Settings, GraduationCap } from 'lucide-react';
 import { useTheme } from 'next-themes';
@@ -7,15 +8,18 @@ import { playClickSound } from '@/lib/sounds';
 export default function AppHeader() {
   const { profile, signOut, isManager, isAdmin, isHistoricalManager, adminMode, enableAdminMode, disableAdminMode } = useAuth();
   const { theme, setTheme } = useTheme();
+  // Header intensifies (more blur/saturation + blue accent edge) once
+  // the user scrolls past the top (dynamic v3).
+  const scrolled = useScrolled(24);
 
   const roleLabel = isAdmin ? 'অ্যাডমিন' : isManager ? 'ম্যানেজার' : null;
 
   return (
-    <header className="sticky top-0 z-50 h-14 border-b border-hairline bg-canvas/80 backdrop-blur-[12px]">
+    <header className={`sticky top-0 z-50 h-14 border-b border-hairline bg-canvas/80 backdrop-blur-[12px] transition-[background-color,box-shadow,border-color] duration-300 ${scrolled ? 'header-scrolled' : ''}`}>
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
         {/* Brand */}
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-brand-700 text-white">
+          <div className="btn-gradient flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-white transition-transform hover:scale-105">
             <UtensilsCrossed className="h-5 w-5" />
           </div>
           <div className="min-w-0">

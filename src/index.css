@@ -215,8 +215,10 @@
 }
 
 @keyframes fade-up {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+  /* Uses the `translate` property (not `transform`) so hover-lift and
+     press-scale transforms on the same element keep working. */
+  from { opacity: 0; translate: 0 8px; }
+  to { opacity: 1; translate: 0 0; }
 }
 
 /* ---------- Skeleton loader (replaces all spinners) ---------- */
@@ -314,6 +316,123 @@
   }
 }
 
+/* ============================================================
+   DYNAMIC v2 — lively but professional motion + colour.
+   All animation is transform/opacity/background-position only
+   (60fps on low-end phones). backdrop-blur is used on a few
+   surfaces only (glass cards, header, dialogs), never the
+   whole page. prefers-reduced-motion (below) switches it all
+   off. Base accent stays emerald #047857; gradients run
+   emerald → teal → sky.
+   ============================================================ */
+
+/* --- Aurora blobs: slow drifting emerald/teal/sky glow --- */
+.aurora-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(70px);
+  will-change: transform;
+  pointer-events: none;
+}
+@keyframes aurora-drift-a {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(6vw, 4vh, 0) scale(1.15); }
+  100% { transform: translate3d(-3vw, 8vh, 0) scale(1.05); }
+}
+@keyframes aurora-drift-b {
+  0% { transform: translate3d(0, 0, 0) scale(1.05); }
+  50% { transform: translate3d(-5vw, -6vh, 0) scale(0.95); }
+  100% { transform: translate3d(4vw, 3vh, 0) scale(1.12); }
+}
+@keyframes aurora-drift-c {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(5vw, -5vh, 0) scale(1.12); }
+  100% { transform: translate3d(-4vw, -2vh, 0) scale(0.96); }
+}
+.aurora-drift-a { animation: aurora-drift-a 38s ease-in-out infinite alternate; }
+.aurora-drift-b { animation: aurora-drift-b 46s ease-in-out infinite alternate; }
+.aurora-drift-c { animation: aurora-drift-c 52s ease-in-out infinite alternate; }
+
+/* --- Very subtle floating decorative blobs (transform only) --- */
+@keyframes float-slow {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+.float-slow { animation: float-slow 7s ease-in-out infinite; }
+
+/* --- Animated gradient (CTA buttons, logo tile) --- */
+@keyframes gradient-shift {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
+.btn-gradient {
+  background-image: linear-gradient(120deg, #2563eb, #0284c7 45%, #0891b2 90%);
+  background-size: 200% 100%;
+  animation: gradient-shift 6s ease-in-out infinite alternate;
+  box-shadow: 0 6px 20px -6px rgba(37, 99, 235, 0.55);
+  color: #fff;
+}
+.dark .btn-gradient {
+  background-image: linear-gradient(120deg, #3b82f6, #0ea5e9 45%, #06b6d4 90%);
+  box-shadow: 0 6px 20px -6px rgba(59, 130, 246, 0.45);
+}
+
+/* --- Gradient accent text (headings / highlights only) --- */
+.text-gradient {
+  background-image: linear-gradient(90deg, #1d4ed8, #0284c7 50%, #0891b2);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.dark .text-gradient {
+  background-image: linear-gradient(90deg, #60a5fa, #38bdf8 50%, #22d3ee);
+}
+
+/* --- Glassmorphism card: translucent surface + gradient border.
+     Use on a FEW hero surfaces only, never frosted-everywhere.
+     NOTE: do not combine with a Tailwind bg-* class on the same
+     element — this class owns the background. --- */
+.glass-card {
+  background:
+    linear-gradient(hsl(var(--surface) / 0.82), hsl(var(--surface) / 0.72)) padding-box,
+    linear-gradient(135deg, hsl(var(--brand-600) / 0.4), hsl(var(--foreground) / 0.08) 40%, hsl(198 85% 48% / 0.3)) border-box;
+  border: 1px solid transparent;
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  box-shadow: 0 8px 32px -12px rgba(28, 25, 23, 0.14);
+}
+.dark .glass-card {
+  box-shadow: 0 8px 32px -12px rgba(0, 0, 0, 0.55);
+}
+
+/* --- Hover lift + soft emerald glow (cards, tiles, buttons) --- */
+.lift {
+  transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 250ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lift:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px -10px rgba(4, 120, 87, 0.28);
+}
+.dark .lift:hover {
+  box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.55);
+}
+
+/* --- Countdown chip: gentle pulse when under 60 minutes --- */
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; transform: scale(1); box-shadow: 0 0 0 0 rgba(180, 83, 9, 0); }
+  50% { opacity: 0.94; transform: scale(1.03); box-shadow: 0 0 0 4px rgba(180, 83, 9, 0.12); }
+}
+.countdown-urgent {
+  animation: pulse-soft 1.8s ease-in-out infinite;
+}
+
+/* --- Edge fade mask for the horizontally scrolling tab strip:
+     signals that more tabs live off-screen left/right. --- */
+.edge-fade-x {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -323,5 +442,102 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* ============================================================
+   DYNAMIC v3 — BLUE / SKY-BLUE / RGB + SCROLL-DRIVEN dynamics.
+   Blues dominate (blue, sky blue, cyan); RGB appears only as a
+   slow-shifting accent glow. Everything scroll-linked is
+   transform/opacity only, rAF-throttled, and switched off under
+   prefers-reduced-motion (see the block at the end of this file).
+   ============================================================ */
+
+/* --- RGB-shifting aurora blob: a multi-hue gradient that slowly
+     cycles its colours (hue-rotate) and drifts its position. --- */
+@keyframes rgb-shift {
+  0% { filter: blur(70px) hue-rotate(0deg); background-position: 0% 50%; }
+  50% { filter: blur(70px) hue-rotate(180deg); background-position: 100% 50%; }
+  100% { filter: blur(70px) hue-rotate(360deg); background-position: 0% 50%; }
+}
+.aurora-rgb {
+  background-image: linear-gradient(135deg, #3b82f6, #22d3ee, #a78bfa, #f472b6, #3b82f6);
+  background-size: 300% 300%;
+  /* Colour cycle + slow drift together (single `animation` property
+     so it does not clobber the aurora-drift-* transform animation). */
+  animation: rgb-shift 26s linear infinite, aurora-drift-c 52s ease-in-out infinite alternate;
+}
+
+/* --- Scroll progress bar: blue → sky → cyan → indigo gradient --- */
+.scroll-progress-bar {
+  background-image: linear-gradient(90deg, #2563eb, #0ea5e9, #22d3ee, #818cf8, #2563eb);
+  background-size: 200% 100%;
+  animation: gradient-shift 8s linear infinite;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
+}
+
+/* --- Reveal-on-scroll: hidden until the observer reveals it --- */
+.scroll-reveal {
+  opacity: 0;
+  transform: translateY(16px);
+  transition:
+    opacity 600ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+.scroll-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* --- Header intensifies once the user scrolls past the top --- */
+.header-scrolled {
+  background: hsl(var(--canvas) / 0.92);
+  -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  backdrop-filter: blur(20px) saturate(1.8);
+  border-bottom-color: hsl(199 89% 48% / 0.28);
+  box-shadow: 0 10px 28px -14px rgba(2, 132, 199, 0.35);
+}
+
+/* --- Backdrop parallax: layers translate at a fraction of the
+     scroll offset (set as --px by CampusBackdrop, rAF-throttled,
+     capped so the oversized layers never expose an edge). --- */
+.parallax-photos {
+  transform: translate3d(0, var(--px, 0px), 0);
+  will-change: transform;
+}
+.parallax-aurora {
+  transform: translate3d(0, var(--px, 0px), 0);
+  will-change: transform;
+}
+
+/* --- Backdrop intensifies once the user scrolls past the hero:
+     photos get more saturated and a deeper blue wash fades in. --- */
+.backdrop-photos {
+  transition: filter 600ms ease;
+}
+.backdrop-wash-deep {
+  opacity: 0;
+  transition: opacity 600ms ease;
+}
+.backdrop-scrolled .backdrop-photos {
+  filter: saturate(1.35);
+}
+.backdrop-scrolled .backdrop-wash-deep {
+  opacity: 1;
+}
+
+/* ---------- v3 reduced motion: reveals show instantly, parallax
+     and the RGB cycle are already neutralised by the global block
+     above; this makes the hidden-until-revealed state impossible. */
+@media (prefers-reduced-motion: reduce) {
+  .scroll-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .parallax-photos,
+  .parallax-aurora {
+    transform: none !important;
   }
 }

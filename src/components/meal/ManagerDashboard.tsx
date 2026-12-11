@@ -16,6 +16,7 @@ import { playClickSound } from '@/lib/sounds';
 import { format, addDays } from 'date-fns';
 
 import { useAuth } from '@/hooks/useAuth';
+import ScrollReveal from '@/components/ScrollReveal';
 
 const tabs = [
   { value: 'overview', label: 'সারসংক্ষেপ', icon: LayoutDashboard },
@@ -43,10 +44,6 @@ export default function ManagerDashboard() {
   const { isManager, isAdmin, isHistoricalManager } = useAuth();
   const isOnlyHistoricalManager = isHistoricalManager && !isManager && !isAdmin;
 
-  // Today's summary, reported up by MealOverview (same query, no new fetch).
-  const [overviewStats, setOverviewStats] = useState({ totalLunch: 0, totalDinner: 0, totalMembers: 0, monthTotalMeals: 0 });
-  const todayTotalMeals = overviewStats.totalLunch + overviewStats.totalDinner;
-
   // Past managers get the overview tab too, so they can toggle meals
   // (সারসংক্ষেপ) for their own months. MealOverview itself enforces
   // month-scoped edit rights — other months are out of scope there.
@@ -66,17 +63,11 @@ export default function ManagerDashboard() {
     playClickSound();
   };
 
-  const heroStats = [
-    { label: 'আজকের মিল', value: todayTotalMeals, delta: `${overviewStats.totalLunch} লাঞ্চ + ${overviewStats.totalDinner} ডিনার` },
-    { label: 'এই মাসে মোট মিল', value: overviewStats.monthTotalMeals, delta: 'নিয়মিত + এক্সট্রা মিল' },
-    { label: 'সক্রিয় সদস্য', value: overviewStats.totalMembers, delta: 'সক্রিয় প্রোফাইল' },
-  ];
-
   return (
     <div className="flex items-start gap-6">
       {/* ── Desktop sidebar (≥1024px): 240px, collapsible to a 64px icon rail ── */}
       <aside
-        className={`sticky top-4 hidden max-h-[calc(100vh-2rem)] shrink-0 flex-col overflow-y-auto rounded-xl border border-hairline bg-surface py-3 lg:flex ${sidebarCollapsed ? 'w-16 px-2' : 'w-60 px-3'}`}
+        className={`glass-card animate-fade-up sticky top-4 hidden max-h-[calc(100vh-2rem)] shrink-0 flex-col overflow-y-auto rounded-xl border border-hairline py-3 lg:flex ${sidebarCollapsed ? 'w-16 px-2' : 'w-60 px-3'}`}
       >
         <button
           type="button"
@@ -108,7 +99,7 @@ export default function ManagerDashboard() {
                       onClick={() => selectTab(tab.value)}
                       title={tab.label}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`press flex h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors ${isActive ? 'bg-brand-700 text-primary-foreground' : 'text-ink-secondary hover:bg-sunken hover:text-ink'}`}
+                      className={`press flex h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors ${isActive ? 'bg-gradient-to-r from-blue-600 via-sky-600 to-cyan-500 text-white shadow-[0_6px_16px_-6px_rgba(37,99,235,0.55)]' : 'text-ink-secondary hover:bg-sunken hover:text-ink'}`}
                     >
                       <tab.icon className="h-4 w-4 shrink-0" />
                       {!sidebarCollapsed && <span className="truncate font-bengali">{tab.label}</span>}
@@ -123,7 +114,8 @@ export default function ManagerDashboard() {
 
       <div className="min-w-0 flex-1 space-y-6">
         {/* ── Admin hero: single dining-hall photo, left-to-right dark scrim ── */}
-        <section className="relative overflow-hidden rounded-xl border border-hairline shadow-xs">
+        <ScrollReveal>
+        <section className="animate-fade-up relative overflow-hidden rounded-xl border border-hairline shadow-xs">
           <div className="absolute inset-0 hero-kenburns" aria-hidden="true">
             <div
               className="absolute inset-0 bg-cover bg-center"
@@ -143,21 +135,12 @@ export default function ManagerDashboard() {
             </h2>
           </div>
         </section>
+        </ScrollReveal>
 
-        {/* ── Bento stat strip on the paper canvas (below the hero) ── */}
-        <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          {heroStats.map(stat => (
-            <div key={stat.label} className="rounded-xl border border-hairline bg-surface px-3 py-3 sm:px-4 sm:py-4">
-              <p className="text-2xl font-bold leading-none tabular sm:text-3xl">{stat.value}</p>
-              <p className="mt-1.5 text-xs font-medium text-ink-secondary font-bengali sm:text-[13px]">{stat.label}</p>
-              <p className="mt-0.5 truncate text-[11px] text-ink-muted font-bengali">{stat.delta}</p>
-            </div>
-          ))}
-        </div>
-
+        <ScrollReveal>
         <Tabs value={activeTab} onValueChange={selectTab} className="relative space-y-6">
           {/* Mobile: segmented horizontal chip strip */}
-          <ScrollArea className="w-full pb-2 lg:hidden">
+          <ScrollArea className="edge-fade-x w-full pb-2 scroll-smooth lg:hidden">
             <TabsList className="inline-flex w-max gap-2 bg-transparent p-0 shadow-none">
               {allowedTabs.map(tab => (
                 <TabsTrigger
@@ -173,36 +156,37 @@ export default function ManagerDashboard() {
           </ScrollArea>
 
           {allowedTabs.some(t => t.value === 'overview') && (
-            <TabsContent value="overview"><MealOverview onStatsChange={setOverviewStats} /></TabsContent>
+            <TabsContent className="animate-fade-in" value="overview"><MealOverview /></TabsContent>
           )}
           {allowedTabs.some(t => t.value === 'members') && (
-            <TabsContent value="members"><MemberManagement /></TabsContent>
+            <TabsContent className="animate-fade-in" value="members"><MemberManagement /></TabsContent>
           )}
           {allowedTabs.some(t => t.value === 'extra') && (
-            <TabsContent value="extra"><ExtraMealManager /></TabsContent>
+            <TabsContent className="animate-fade-in" value="extra"><ExtraMealManager /></TabsContent>
           )}
           {allowedTabs.some(t => t.value === 'feast') && (
-            <TabsContent value="feast"><FeastDayManager /></TabsContent>
+            <TabsContent className="animate-fade-in" value="feast"><FeastDayManager /></TabsContent>
           )}
           {allowedTabs.some(t => t.value === 'billing') && (
-            <TabsContent value="billing"><BillingManagement /></TabsContent>
+            <TabsContent className="animate-fade-in" value="billing"><BillingManagement /></TabsContent>
           )}
           {allowedTabs.some(t => t.value === 'payments') && (
-            <TabsContent value="payments"><PaymentManagement /></TabsContent>
+            <TabsContent className="animate-fade-in" value="payments"><PaymentManagement /></TabsContent>
           )}
           {allowedTabs.some(t => t.value === 'export') && (
-            <TabsContent value="export"><ExcelExport /></TabsContent>
+            <TabsContent className="animate-fade-in" value="export"><ExcelExport /></TabsContent>
           )}
           {allowedTabs.some(t => t.value === 'settings') && (
-            <TabsContent value="settings"><MonthSettings /></TabsContent>
+            <TabsContent className="animate-fade-in" value="settings"><MonthSettings /></TabsContent>
           )}
           {allowedTabs.some(t => t.value === 'special') && (
-            <TabsContent value="special"><SpecialDayItemManager /></TabsContent>
+            <TabsContent className="animate-fade-in" value="special"><SpecialDayItemManager /></TabsContent>
           )}
           {allowedTabs.some(t => t.value === 'carry') && (
-            <TabsContent value="carry"><AutoCarryControl /></TabsContent>
+            <TabsContent className="animate-fade-in" value="carry"><AutoCarryControl /></TabsContent>
           )}
         </Tabs>
+        </ScrollReveal>
       </div>
     </div>
   );

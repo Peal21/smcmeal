@@ -1,5 +1,6 @@
 import { useLocation } from "react-router-dom";
 import { useEffect } from "react";
+import CampusBackdrop from "@/components/meal/CampusBackdrop";
 
 const NotFound = () => {
   const location = useLocation();
@@ -9,9 +10,10 @@ const NotFound = () => {
   }, [location.pathname]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-canvas px-4">
-      <div className="text-center animate-fade-up">
-        <p className="font-data text-8xl font-bold tabular text-ink">404</p>
+    <div className="relative flex min-h-screen items-center justify-center bg-canvas/70 px-4">
+      <CampusBackdrop />
+      <div className="relative z-10 text-center animate-fade-up">
+        <p className="text-gradient font-data text-8xl font-bold tabular">404</p>
         <p className="mb-2 mt-4 text-xl font-semibold font-bengali text-ink">
           পেজ খুঁজে পাওয়া যায়নি!
         </p>
@@ -20,7 +22,7 @@ const NotFound = () => {
         </p>
         <a
           href="/"
-          className="press inline-flex h-12 items-center gap-2 rounded-md bg-brand-700 px-6 font-bengali font-semibold text-primary-foreground shadow-sm hover:bg-brand-800"
+          className="btn-gradient press inline-flex h-12 items-center gap-2 rounded-md px-6 font-bengali font-semibold shadow-sm"
         >
           হোমে ফিরে যান
         </a>
