@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/hooks/useAuth';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,21 +12,47 @@ import { generateMealExcel } from '@/lib/excelGenerator';
 import { generateMealPdf } from '@/lib/pdfMealGenerator';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { isDefaultFeastDay } from '@/lib/feastDay';
+import { findMonthForDate } from '@/lib/mealMonth';
 
 type ExportFormat = 'excel' | 'pdf';
 
 export default function ExcelExport() {
+  const { user, isManager, isAdmin, isHistoricalManager } = useAuth();
+  const isOnlyHistoricalManager = isHistoricalManager && !isManager && !isAdmin;
   const [loading, setLoading] = useState(false);
   const [exportFormat, setExportFormat] = useState<ExportFormat>('pdf');
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   const [selectedDate, setSelectedDate] = useState(format(tomorrow, 'yyyy-MM-dd'));
+  const [months, setMonths] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (!isOnlyHistoricalManager) return;
+    supabase.from('meal_months').select('id,is_active,manager_user_id,start_date,end_date').eq('manager_user_id', user?.id).then(({ data }) => setMonths(data || []));
+  }, [isOnlyHistoricalManager, user]);
+
+  // A past manager may only export dates inside his own months.
+  const dateInScope = useMemo(() => {
+    if (!isOnlyHistoricalManager) return true;
+    const m = findMonthForDate(months, selectedDate);
+    return !!m && m.manager_user_id === user?.id;
+  }, [isOnlyHistoricalManager, months, selectedDate, user]);
+  const ownDateRange = useMemo(() => {
+    if (!isOnlyHistoricalManager || !months.length) return null;
+    const starts = months.map(m => m.start_date).filter(Boolean).sort();
+    const ends = months.map(m => m.end_date).filter(Boolean).sort();
+    return { min: starts[0] || undefined, max: ends[ends.length - 1] || undefined };
+  }, [isOnlyHistoricalManager, months]);
 
   const generateExport = async (
     filterGender: 'male' | 'female',
     filterYears: Array<'1st' | '2nd' | '3rd' | '4th' | '5th' | 'extra'>,
     fileName: string,
   ) => {
+    if (isOnlyHistoricalManager && !dateInScope) {
+      toast.error('এই তারিখটি আপনার মাসের বাইরে।');
+      return;
+    }
     setLoading(true);
 
     const { data: profiles } = await supabase
@@ -106,7 +133,7 @@ export default function ExcelExport() {
         <div className="flex flex-wrap gap-4 items-end">
           <div className="space-y-2">
             <Label className="font-bengali">তারিখ</Label>
-            <Input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} className="max-w-xs" />
+            <Input type="date" value={selectedDate} onChange={(e) => setSelectedDate(e.target.value)} min={ownDateRange?.min} max={ownDateRange?.max} className="max-w-xs" />
           </div>
           <div className="space-y-2">
             <Label className="font-bengali">ফরম্যাট</Label>

@@ -291,6 +291,7 @@ export type Database = {
           meal_rate: number | null
           min_meals: number
           month: number
+          next_manager_user_id: string | null
           start_date: string | null
           total_expense: number | null
           updated_at: string
@@ -306,6 +307,7 @@ export type Database = {
           meal_rate?: number | null
           min_meals?: number
           month: number
+          next_manager_user_id?: string | null
           start_date?: string | null
           total_expense?: number | null
           updated_at?: string
@@ -321,6 +323,7 @@ export type Database = {
           meal_rate?: number | null
           min_meals?: number
           month?: number
+          next_manager_user_id?: string | null
           start_date?: string | null
           total_expense?: number | null
           updated_at?: string

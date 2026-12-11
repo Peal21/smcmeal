@@ -39,14 +39,17 @@ export default function ManagerDashboard() {
   const [overviewStats, setOverviewStats] = useState({ totalLunch: 0, totalDinner: 0, totalMembers: 0, monthTotalMeals: 0 });
   const todayTotalMeals = overviewStats.totalLunch + overviewStats.totalDinner;
 
+  // Past managers get the overview tab too, so they can toggle meals
+  // (সারসংক্ষেপ) for their own months. MealOverview itself enforces
+  // month-scoped edit rights — other months are out of scope there.
   const allowedTabs = tabs.filter(tab => {
     if (isOnlyHistoricalManager) {
-      return ['billing', 'payments', 'export', 'settings'].includes(tab.value);
+      return ['overview', 'billing', 'payments', 'export', 'settings'].includes(tab.value);
     }
     return true;
   });
 
-  const defaultTab = isOnlyHistoricalManager ? 'billing' : 'overview';
+  const defaultTab = 'overview';
 
   return (
     <div className="relative space-y-6">
