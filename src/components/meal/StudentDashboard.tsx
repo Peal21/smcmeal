@@ -19,6 +19,8 @@ import { Sun, Moon, Clock, Plus, Minus, Trash2, Edit2, Check, ShieldAlert, Histo
 import { fetchResolvedMealMonth, getMealMonthDateRange } from '@/lib/mealMonth';
 import { getExtraMealEquivalent, isDefaultFeastDay } from '@/lib/feastDay';
 import SpecialDayItems from './SpecialDayItems';
+import AnimatedNumber from '@/components/AnimatedNumber';
+import ScrollReveal from '@/components/ScrollReveal';
 
 const DAY_NAMES_BN = ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'];
 
@@ -97,7 +99,7 @@ function CountdownBanner({ cutoffTime }: { cutoffTime: CutoffTime }) {
   return (
     <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold font-bengali ${
       underHour
-        ? 'border-warning/40 bg-warning-bg text-warning'
+        ? 'countdown-urgent border-warning/40 bg-warning-bg text-warning'
         : 'border-hairline bg-surface text-ink-secondary'
     }`}>
       <Clock className="h-3.5 w-3.5 shrink-0" />
@@ -114,7 +116,7 @@ function CountdownBanner({ cutoffTime }: { cutoffTime: CutoffTime }) {
 // Whole card is the tap target; press scale 0.97 via .press; the
 // background + icon animate on state change (200ms).
 function MealToggleCard({
-  type, on, hasRow, offTodayOnly, extraQty, cutoff, onToggle,
+  type, on, hasRow, offTodayOnly, extraQty, cutoff, onToggle, enterDelay = 0,
 }: {
   type: 'lunch' | 'dinner';
   on: boolean;
@@ -123,6 +125,7 @@ function MealToggleCard({
   extraQty: number;
   cutoff: boolean;
   onToggle: () => void;
+  enterDelay?: number;
 }) {
   const Icon = type === 'lunch' ? Sun : Moon;
   const title = type === 'lunch' ? 'লাঞ্চ (দুপুর)' : 'ডিনার (রাত)';
@@ -142,17 +145,18 @@ function MealToggleCard({
           onToggle();
         }
       }}
-      className={`press flex min-h-[72px] cursor-pointer items-center justify-between gap-3 rounded-lg border p-4 transition-colors duration-200 ${
+      style={{ animationDelay: `${enterDelay}ms` }}
+      className={`press lift animate-fade-up flex min-h-[72px] cursor-pointer items-center justify-between gap-3 rounded-lg border p-4 transition-colors duration-200 ${
         on
-          ? 'border-brand-700/30 bg-brand-50'
+          ? 'border-transparent bg-gradient-to-br from-emerald-500 via-teal-500 to-sky-500 text-white shadow-[0_10px_28px_-8px_rgba(5,150,105,0.6)]'
           : 'border-hairline bg-sunken'
       } ${cutoff ? 'cursor-not-allowed opacity-60' : ''}`}
     >
       <div className="flex items-center gap-3">
-        <Icon className={`h-5 w-5 shrink-0 transition-colors duration-200 ${on ? 'text-brand-700' : 'text-ink-muted'}`} />
+        <Icon className={`h-5 w-5 shrink-0 transition-all duration-200 ${on ? 'scale-110 text-white' : 'text-ink-muted'}`} />
         <div>
-          <p className={`font-bengali text-sm font-semibold sm:text-base ${on ? 'text-ink' : 'text-ink-secondary'}`}>{title}</p>
-          <p className="font-bengali text-[11px] text-ink-muted">{subtitle}</p>
+          <p className={`font-bengali text-sm font-semibold sm:text-base ${on ? 'text-white' : 'text-ink-secondary'}`}>{title}</p>
+          <p className={`font-bengali text-[11px] ${on ? 'text-white/80' : 'text-ink-muted'}`}>{subtitle}</p>
           {!on && hasRow && offTodayOnly && (
             <span className="mt-1 inline-flex items-center rounded-full border border-warning/40 bg-warning-bg px-1.5 py-0 text-[9px] font-semibold font-bengali text-warning">শুধু আগামীকালের জন্য বন্ধ</span>
           )}
@@ -163,9 +167,9 @@ function MealToggleCard({
       </div>
       <div className="flex items-center gap-2">
         {on && extraQty > 0 && (
-          <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-brand-100 px-1.5 font-data text-[11px] font-bold tabular text-brand-700">+{extraQty}</span>
+          <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-white/25 px-1.5 font-data text-[11px] font-bold tabular text-white">+{extraQty}</span>
         )}
-        <span className={`font-bengali text-sm font-semibold ${on ? 'text-brand-700' : 'text-ink-muted'}`}>{on ? 'চালু' : 'বন্ধ'}</span>
+        <span className={`font-bengali text-sm font-semibold ${on ? 'text-white' : 'text-ink-muted'}`}>{on ? 'চালু' : 'বন্ধ'}</span>
       </div>
     </div>
   );
@@ -990,9 +994,10 @@ export default function StudentDashboard() {
   return (
     <div className="space-y-6 pb-28 md:pb-6">
       {/* ── Bento grid: hero tile + meal toggle cards ── */}
+      <ScrollReveal>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Hero tile — profile + tomorrow's date + meal status + countdown */}
-        <div className="md:col-span-2 bg-surface border border-hairline rounded-lg shadow-xs animate-fade-up">
+        <div className="glass-card md:col-span-2 border border-hairline rounded-lg shadow-xs animate-fade-up">
           <div className="p-5 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               {/* Student Profile Info */}
@@ -1043,7 +1048,7 @@ export default function StudentDashboard() {
             {/* Tomorrow's meal status + countdown */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <p className="font-bengali font-semibold text-base sm:text-lg text-ink">
+                <p className="text-gradient font-bengali font-semibold text-base sm:text-lg">
                   আগামীকালের মিল — {format(addDays(new Date(), 1), 'dd MMMM yyyy')}
                 </p>
                 <p className="mt-1 flex items-center gap-3 flex-wrap font-bengali text-xs text-ink-secondary">
@@ -1074,6 +1079,7 @@ export default function StudentDashboard() {
         {/* Lunch toggle card */}
         <MealToggleCard
           type="lunch"
+          enterDelay={80}
           on={!!todayMeal?.lunch}
           hasRow={!!todayMeal}
           offTodayOnly={!!todayMeal?.lunch_off_today_only}
@@ -1085,6 +1091,7 @@ export default function StudentDashboard() {
         {/* Dinner toggle card */}
         <MealToggleCard
           type="dinner"
+          enterDelay={160}
           on={!!todayMeal?.dinner}
           hasRow={!!todayMeal}
           offTodayOnly={!!todayMeal?.dinner_off_today_only}
@@ -1093,10 +1100,11 @@ export default function StudentDashboard() {
           onToggle={() => handleMealRowToggle('dinner')}
         />
       </div>
+      </ScrollReveal>
 
       {/* ── Campus Photo Gallery Modal ── */}
       <Dialog open={showGalleryDialog} onOpenChange={setShowGalleryDialog}>
-        <DialogContent className="max-w-2xl bg-surface border-hairline p-5 rounded-[20px] shadow-md">
+        <DialogContent className="max-w-2xl border-hairline p-5 rounded-[20px] shadow-md">
           <DialogHeader>
             <DialogTitle className="font-bengali text-base sm:text-lg text-ink flex items-center gap-2">
               <ImageIcon className="h-5 w-5 text-brand-700" />
@@ -1112,7 +1120,7 @@ export default function StudentDashboard() {
             <img
               src={smcPhotos[activePhotoIdx].src}
               alt={smcPhotos[activePhotoIdx].title}
-              className="w-full h-full object-cover"
+              className="hero-kenburns h-full w-full object-cover"
             />
             <Button
               variant="secondary"
@@ -1153,7 +1161,7 @@ export default function StudentDashboard() {
 
       {/* ── Locked Alert ── */}
       {phase === 'locked' && (
-        <div className="rounded-lg border border-hairline bg-sunken p-4 flex items-center gap-3">
+        <div className="animate-fade-up rounded-lg border border-hairline bg-sunken p-4 flex items-center gap-3">
           <ShieldAlert className="h-5 w-5 text-ink-muted" />
           <div>
             <p className="text-sm font-semibold font-bengali text-ink">🔒 মিল আপডেট বন্ধ</p>
@@ -1165,7 +1173,7 @@ export default function StudentDashboard() {
 
       {/* Off Mode Dialog */}
       <Dialog open={offModeDialog.open} onOpenChange={(open) => { if (!open) setOffModeDialog({ open: false, type: null }); }}>
-        <DialogContent className="max-w-sm bg-surface border-hairline rounded-[20px] shadow-md max-sm:bottom-0 max-sm:left-0 max-sm:top-auto max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-[20px]">
+        <DialogContent className="max-w-sm border-hairline rounded-[20px] shadow-md max-sm:bottom-0 max-sm:left-0 max-sm:top-auto max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-[20px]">
           <DialogHeader>
             <DialogTitle className="font-bengali text-ink">
               {offModeDialog.type === 'lunch' ? 'লাঞ্চ' : 'ডিনার'} বন্ধ করার ধরন
@@ -1207,10 +1215,13 @@ export default function StudentDashboard() {
       </Dialog>
 
       {/* Special Day Items */}
-      <SpecialDayItems />
+      <ScrollReveal>
+        <SpecialDayItems />
+      </ScrollReveal>
 
       {/* Extra Meal Request */}
-      <Card className="border border-hairline bg-surface shadow-xs rounded-lg overflow-hidden">
+      <ScrollReveal>
+      <Card className="lift animate-fade-up border border-hairline bg-surface shadow-xs rounded-lg overflow-hidden" style={{ animationDelay: '80ms' }}>
         <CardHeader className="border-b border-hairline pb-3">
           <CardTitle className="font-bengali flex items-center gap-2 text-base sm:text-lg text-ink">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
@@ -1410,9 +1421,11 @@ export default function StudentDashboard() {
           )}
         </CardContent>
       </Card>
+      </ScrollReveal>
 
       {/* Vacation / Custom Off Date Range Card */}
-      <Card className="border border-hairline bg-surface shadow-xs rounded-lg overflow-hidden">
+      <ScrollReveal>
+      <Card className="lift animate-fade-up border border-hairline bg-surface shadow-xs rounded-lg overflow-hidden" style={{ animationDelay: '160ms' }}>
         <CardHeader className="border-b border-hairline pb-3">
           <CardTitle className="font-bengali flex items-center gap-2 text-base sm:text-lg text-ink">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-warning-bg text-warning">
@@ -1480,15 +1493,17 @@ export default function StudentDashboard() {
           )}
         </CardContent>
       </Card>
+      </ScrollReveal>
 
       {/* ── Stat strip (Stripe pattern: big number, small label, one delta line) ── */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { value: `${monthStats.totalMeals}`, label: 'মোট মিল', delta: `এর মধ্যে এক্সট্রা ${extraMealTotal} মিল`, tone: 'text-ink' },
-          { value: `৳${monthStats.mealRate.toFixed(2)}`, label: 'মিল রেট', delta: 'প্রতি মিল', tone: 'text-ink' },
-          { value: `৳${monthStats.totalPaid}`, label: 'জমা দিয়েছি', delta: 'এই মাসে জমা', tone: 'text-ink' },
+          { value: monthStats.totalMeals, format: (n: number) => `${Math.round(n)}`, label: 'মোট মিল', delta: `এর মধ্যে এক্সট্রা ${extraMealTotal} মিল`, tone: 'text-ink' },
+          { value: monthStats.mealRate, format: (n: number) => `৳${n.toFixed(2)}`, label: 'মিল রেট', delta: 'প্রতি মিল', tone: 'text-ink' },
+          { value: monthStats.totalPaid, format: (n: number) => `৳${Math.round(n)}`, label: 'জমা দিয়েছি', delta: 'এই মাসে জমা', tone: 'text-ink' },
           {
-            value: `৳${Math.abs(monthStats.totalDue).toFixed(0)}`,
+            value: Math.abs(monthStats.totalDue),
+            format: (n: number) => `৳${n.toFixed(0)}`,
             label: monthStats.totalDue > 0 ? 'বর্তমান বকেয়া' : 'পাবে',
             delta: monthStats.carryForward > 0
               ? `আগের বকেয়া ৳${Math.abs(monthStats.carryForward).toFixed(0)} সহ`
@@ -1498,16 +1513,21 @@ export default function StudentDashboard() {
             tone: monthStats.totalDue > 0 ? 'text-danger' : 'text-brand-700',
           },
         ].map((stat, i) => (
-          <div key={i} className="bg-surface border border-hairline rounded-lg p-4 shadow-xs">
-            <p className={`font-data text-[32px] leading-9 font-bold tabular ${stat.tone}`}>{stat.value}</p>
-            <p className="mt-1 font-bengali text-[13px] font-medium text-ink-secondary">{stat.label}</p>
-            <p className="mt-0.5 font-bengali text-xs text-ink-muted">{stat.delta}</p>
-          </div>
+          <ScrollReveal key={i} delay={i * 70} className="h-full">
+            <div className="lift h-full bg-surface border border-hairline rounded-lg p-4 shadow-xs">
+              <p className={`font-data text-[32px] leading-9 font-bold tabular ${stat.tone}`}>
+                <AnimatedNumber value={stat.value} format={stat.format} />
+              </p>
+              <p className="mt-1 font-bengali text-[13px] font-medium text-ink-secondary">{stat.label}</p>
+              <p className="mt-0.5 font-bengali text-xs text-ink-muted">{stat.delta}</p>
+            </div>
+          </ScrollReveal>
         ))}
       </div>
 
       {/* ── Extra Options Checklist ── */}
-      <Card className="border border-hairline bg-surface shadow-xs rounded-lg overflow-hidden">
+      <ScrollReveal>
+      <Card className="lift animate-fade-up border border-hairline bg-surface shadow-xs rounded-lg overflow-hidden" style={{ animationDelay: '240ms' }}>
         <CardContent className="p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between">
             <Label className="font-bengali font-semibold text-sm text-ink">
@@ -1541,9 +1561,11 @@ export default function StudentDashboard() {
           </div>
         </CardContent>
       </Card>
+      </ScrollReveal>
 
       {/* Meal History */}
-      <Card className="border border-hairline bg-surface shadow-xs rounded-lg overflow-hidden">
+      <ScrollReveal>
+      <Card className="lift animate-fade-up border border-hairline bg-surface shadow-xs rounded-lg overflow-hidden" style={{ animationDelay: '320ms' }}>
         <CardHeader className="border-b border-hairline pb-3">
           <div className="flex items-center justify-between gap-2 cursor-pointer" onClick={() => { setShowHistory(!showHistory); if (!showHistory) fetchHistory(); }}>
             <CardTitle className="font-bengali flex items-center gap-2 text-base sm:text-lg text-ink">
@@ -1695,10 +1717,11 @@ export default function StudentDashboard() {
           </CardContent>
         )}
       </Card>
+      </ScrollReveal>
 
       {/* Extra Item Selection Dialog */}
       <Dialog open={showExtraItemDialog} onOpenChange={(open) => { setShowExtraItemDialog(open); if (!open) setEditingExtraMealId(null); }}>
-        <DialogContent className="max-w-sm bg-surface border-hairline rounded-[20px] shadow-md">
+        <DialogContent className="max-w-sm border-hairline rounded-[20px] shadow-md">
           <DialogHeader>
             <DialogTitle className="font-bengali text-ink">🍳 {editingExtraMealId ? 'এক্সট্রা মিল এডিট' : 'এক্সট্রা মিলের আইটেম বাছুন'}</DialogTitle>
             <DialogDescription className="font-bengali text-xs text-ink-muted">
@@ -1766,7 +1789,7 @@ export default function StudentDashboard() {
       </Dialog>
 
       {/* ── Mobile quick-action bar (phones only) ── */}
-      <div className="fixed inset-x-0 bottom-0 z-40 md:hidden rounded-t-[20px] border-t border-hairline bg-surface/95 backdrop-blur-md shadow-md">
+      <div className="animate-slide-up fixed inset-x-0 bottom-0 z-40 md:hidden rounded-t-[20px] border-t border-hairline bg-surface/95 backdrop-blur-md shadow-md">
         <div className="grid grid-cols-2 gap-2 px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
           <button
             type="button"

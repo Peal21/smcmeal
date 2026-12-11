@@ -13,6 +13,7 @@ import { useTheme } from 'next-themes';
 import { generateMealExcel } from '@/lib/excelGenerator';
 import { isDefaultFeastDay } from '@/lib/feastDay';
 import { playClickSound, playSuccessSound } from '@/lib/sounds';
+import CampusBackdrop from '@/components/meal/CampusBackdrop';
 
 export default function Auth() {
   const [loading, setLoading] = useState(false);
@@ -275,7 +276,9 @@ export default function Auth() {
   const inputCls = "pl-10 h-12 rounded-md bg-sunken border-border-strong focus-visible:ring-2 focus-visible:ring-brand-700";
 
   return (
-    <div className="min-h-screen bg-canvas font-bengali">
+    <div className="min-h-screen bg-canvas/70 font-bengali">
+      {/* Living background: aurora drift + crossfading campus photos */}
+      <CampusBackdrop />
       {/* Theme Switcher Toggle */}
       <div className="absolute top-4 right-4 z-50">
         <Button
@@ -291,20 +294,20 @@ export default function Auth() {
       </div>
 
       {/* ══════ SPLIT SCREEN: photo hero + form ══════ */}
-      <div className="flex min-h-screen flex-col lg:flex-row">
+      <div className="relative z-10 flex min-h-screen flex-col lg:flex-row">
         {/* Hero — 220px banner on mobile, full-bleed left 55% on desktop */}
         <section className="relative h-[220px] shrink-0 overflow-hidden lg:h-auto lg:min-h-screen lg:w-[55%]">
-          <img src="/smc_1.jpg" alt="সাতক্ষীরা মেডিকেল কলেজ" className="absolute inset-0 h-full w-full object-cover" />
+          <img src="/smc_1.jpg" alt="সাতক্ষীরা মেডিকেল কলেজ" className="hero-kenburns absolute inset-0 h-full w-full object-cover" />
           {/* Dark scrim: bottom 70% gradient so the headline stays readable */}
           <div className="absolute inset-x-0 bottom-0 h-[70%] bg-gradient-to-t from-black/80 via-black/40 to-transparent" aria-hidden="true" />
           <div className="relative z-10 flex h-full flex-col justify-end p-5 lg:p-10">
-            <h1 className="font-bengali text-[30px] leading-[36px] font-bold tracking-[-0.01em] text-white lg:text-[40px] lg:leading-[48px]">
+            <h1 className="animate-fade-up font-bengali text-[30px] leading-[36px] font-bold tracking-[-0.01em] text-white lg:text-[40px] lg:leading-[48px]">
               সাতক্ষীরা মেডিকেল কলেজ
             </h1>
-            <p className="mt-2 font-bengali text-sm text-white/85">
+            <p className="animate-fade-up mt-2 font-bengali text-sm text-white/85" style={{ animationDelay: '80ms' }}>
               মিল ম্যানেজমেন্ট সিস্টেম
             </p>
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="animate-fade-up mt-4 flex flex-wrap gap-2" style={{ animationDelay: '160ms' }}>
               <span className="rounded-full border border-white/30 bg-white/10 px-3 py-1 font-bengali text-xs font-medium text-white backdrop-blur-sm">রোল</span>
               <span className="rounded-full border border-white/30 bg-white/10 px-3 py-1 font-bengali text-xs font-medium text-white backdrop-blur-sm">মিল</span>
               <span className="rounded-full border border-white/30 bg-white/10 px-3 py-1 font-bengali text-xs font-medium text-white backdrop-blur-sm">পেমেন্ট</span>
@@ -313,11 +316,11 @@ export default function Auth() {
         </section>
 
         {/* Form — right 45% on desktop, below the banner on mobile */}
-        <main className="flex flex-1 items-center justify-center bg-canvas px-4 py-8 lg:w-[45%] lg:px-8">
+        <main className="flex flex-1 items-center justify-center bg-transparent px-4 py-8 lg:w-[45%] lg:px-8">
           <div className={`w-full max-w-md transition-all duration-700 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
             {/* ── Brand mark (desktop only; the hero carries it on mobile) ── */}
             <div className="mb-6 hidden items-center gap-3 lg:flex">
-              <div className="flex h-9 w-9 items-center justify-center rounded-md bg-brand-700 text-white">
+              <div className="btn-gradient flex h-9 w-9 items-center justify-center rounded-md text-white transition-transform hover:scale-105">
                 <UtensilsCrossed className="h-5 w-5" />
               </div>
               <p className="font-bengali text-sm font-semibold text-ink-secondary">
@@ -326,7 +329,7 @@ export default function Auth() {
             </div>
 
           {/* ── Auth Card ── */}
-          <Card className="bg-surface border border-hairline shadow-sm rounded-lg overflow-hidden">
+          <Card className="glass-card border border-hairline shadow-sm rounded-lg overflow-hidden">
             <CardContent className="p-0">
               <Tabs defaultValue="login" onValueChange={() => playClickSound()} className="w-full">
                 <TabsList className={`grid w-full ${signupEnabled ? 'grid-cols-3' : 'grid-cols-2'} rounded-md bg-sunken p-1 h-12`}>
@@ -388,7 +391,7 @@ export default function Auth() {
                                 />
                               </div>
                             </div>
-                            <Button type="submit" className="w-full font-bengali h-12 rounded-md bg-brand-700 text-primary-foreground hover:bg-brand-800 shadow-sm press" disabled={loading}>
+                            <Button type="submit" className="w-full font-bengali h-12 rounded-md shadow-sm press" disabled={loading}>
                               {loading ? <LoadingSpinner /> : '📧 ওটিপি কোড পাঠান'}
                             </Button>
                             <Button type="button" variant="ghost" className="w-full font-bengali text-sm gap-1" onClick={resetForgotState}>
@@ -454,7 +457,7 @@ export default function Auth() {
                                 autoFocus
                               />
                             </div>
-                            <Button type="submit" className="w-full font-bengali h-12 rounded-md bg-brand-700 text-primary-foreground hover:bg-brand-800 shadow-sm press" disabled={otpCode.length !== 6}>
+                            <Button type="submit" className="w-full font-bengali h-12 rounded-md shadow-sm press" disabled={otpCode.length !== 6}>
                               ✅ পরবর্তী ধাপ (পাসওয়ার্ড সেট করুন)
                             </Button>
                             <div className="flex items-center justify-between">
@@ -536,7 +539,7 @@ export default function Auth() {
                                 <p className="text-xs text-destructive font-bengali">⚠️ পাসওয়ার্ড মিলছে না</p>
                               )}
                             </div>
-                            <Button type="submit" className="w-full font-bengali h-12 rounded-md bg-brand-700 text-primary-foreground hover:bg-brand-800 shadow-sm press" disabled={loading || newPassword.length < 6 || newPassword !== confirmNewPassword}>
+                            <Button type="submit" className="w-full font-bengali h-12 rounded-md shadow-sm press" disabled={loading || newPassword.length < 6 || newPassword !== confirmNewPassword}>
                               {loading ? <LoadingSpinner /> : '🔒 পাসওয়ার্ড পরিবর্তন করুন'}
                             </Button>
                           </form>
@@ -572,7 +575,7 @@ export default function Auth() {
                             </button>
                           </div>
                         </div>
-                        <Button type="submit" className="w-full font-bengali h-12 rounded-md bg-brand-700 text-primary-foreground hover:bg-brand-800 shadow-sm gap-2 text-base font-semibold press" disabled={loading}>
+                        <Button type="submit" className="w-full font-bengali h-12 rounded-md shadow-sm gap-2 text-base font-semibold press" disabled={loading}>
                           {loading ? <LoadingSpinner /> : <><LogIn className="h-4 w-4" /> লগইন করুন</>}
                         </Button>
                         <button type="button" className="w-full text-sm text-primary hover:text-primary/80 font-bengali transition-all py-1 hover:tracking-wide" onClick={() => setShowForgot(true)}>
@@ -635,7 +638,7 @@ export default function Auth() {
                           </Select>
                         </div>
                       </div>
-                      <Button type="submit" className="w-full font-bengali h-12 rounded-md bg-brand-700 text-primary-foreground hover:bg-brand-800 shadow-sm gap-2 text-base font-semibold press" disabled={loading}>
+                      <Button type="submit" className="w-full font-bengali h-12 rounded-md shadow-sm gap-2 text-base font-semibold press" disabled={loading}>
                         {loading ? <LoadingSpinner /> : <><UserPlus className="h-4 w-4" /> রেজিস্ট্রেশন করুন</>}
                       </Button>
                     </form>
@@ -706,7 +709,7 @@ export default function Auth() {
               toast.success('Boys Excel ডাউনলোড হয়েছে!');
             } catch { toast.error('ডাটা পাওয়া যায়নি'); }
           }}
-          className="inline-flex items-center gap-1.5 rounded-full bg-brand-700 text-primary-foreground px-4 py-2.5 text-xs font-bengali shadow-sm press hover:bg-brand-800"
+          className="btn-gradient inline-flex items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-bengali shadow-sm press"
         >
           <Download className="h-3.5 w-3.5" /> Boys
         </button>

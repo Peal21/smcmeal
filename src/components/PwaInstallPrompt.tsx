@@ -75,7 +75,7 @@ export default function PwaInstallPrompt() {
 
   return (
     <Dialog open={show} onOpenChange={(open) => { if (!open) handleDismiss(); }}>
-      <DialogContent className="max-w-[340px] rounded-xl border-hairline bg-surface p-0 overflow-hidden shadow-sm">
+      <DialogContent className="max-w-[340px] rounded-xl border-hairline p-0 overflow-hidden shadow-sm">
         <div className="p-6 space-y-5">
           <DialogHeader className="space-y-3">
             {/* Icon */}

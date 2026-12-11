@@ -20,7 +20,7 @@ export default function CongratsDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-w-sm rounded-xl border-hairline bg-surface shadow-sm">
+      <DialogContent className="max-w-sm rounded-xl border-hairline shadow-sm">
         <DialogTitle className="sr-only">অভিনন্দন</DialogTitle>
         <DialogDescription className="sr-only">{message}</DialogDescription>
         <div className="flex flex-col items-center text-center py-4 px-2 gap-3">

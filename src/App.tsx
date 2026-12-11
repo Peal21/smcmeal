@@ -9,6 +9,7 @@ import { ThemeProvider } from "next-themes";
 import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import NotFound from "./pages/NotFound";
+import ScrollProgress from "./components/ScrollProgress";
 import PwaInstallPrompt from "./components/PwaInstallPrompt";
 import CongratsDialog from "./components/CongratsDialog";
 
@@ -68,6 +69,8 @@ const App = () => (
           <CongratsDialog />
           <PwaInstallPrompt />
           <BrowserRouter>
+            {/* Scroll progress bar (dynamic v3) — pinned to the very top on every page */}
+            <ScrollProgress />
             {/* Recovery links are handled in AuthRoute */}
             <Suspense fallback={<LoadingScreen />}>
               <Routes>

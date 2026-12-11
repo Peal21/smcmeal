@@ -12,6 +12,8 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { format, addDays, getDay } from 'date-fns';
 import { Calendar, Search, Plus, Minus, Edit2, RefreshCw } from 'lucide-react';
+import AnimatedNumber from '@/components/AnimatedNumber';
+import ScrollReveal from '@/components/ScrollReveal';
 import { fetchResolvedMealMonth, getMealMonthDateRange, getMonthAccess, findMonthForDate } from '@/lib/mealMonth';
 import { sortByRoll } from '@/lib/sortMembers';
 import { getExtraMealEquivalent, isDefaultFeastDay } from '@/lib/feastDay';
@@ -55,7 +57,7 @@ const parseOptionLabels = (raw?: string | null): string[] =>
     .filter(Boolean)
     .map(v => EXTRA_OPTIONS_MAP[v] || v);
 
-export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats: { totalLunch: number; totalDinner: number; totalMembers: number; monthTotalMeals: number }) => void }) {
+export default function MealOverview() {
   const { user, isManager, isAdmin, isHistoricalManager } = useAuth();
   const isOnlyHistoricalManager = isHistoricalManager && !isManager && !isAdmin;
   const [stats, setStats] = useState({ totalLunch: 0, totalDinner: 0, totalMembers: 0, monthTotalMeals: 0 });
@@ -171,12 +173,6 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
   };
 
   useEffect(() => { fetchStats(); fetchDateMeals(); }, [selectedDate, months]);
-
-  // Share the already-fetched stats with the admin hero banner in
-  // ManagerDashboard — no extra Supabase query, just the same numbers.
-  // Out of scope (a past manager on someone else's month): report zeros.
-  const emptyStats = { totalLunch: 0, totalDinner: 0, totalMembers: 0, monthTotalMeals: 0 };
-  useEffect(() => { onStatsChange?.(inScope ? stats : emptyStats); }, [stats, inScope, onStatsChange]);
 
   // Realtime updates
   useEffect(() => {
@@ -325,7 +321,7 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
 
   return (
     <div className="space-y-6 animate-fade-up">
-      <h2 className="text-xl font-bold font-bengali text-ink">সারসংক্ষেপ</h2>
+      <h2 className="text-gradient text-xl font-bold font-bengali">সারসংক্ষেপ</h2>
 
       <div className="flex items-center gap-3 flex-wrap">
         <Calendar className="h-5 w-5 text-brand-700" />
@@ -347,38 +343,41 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
       </div>
 
       {/* Stripe-pattern KPIs: big number / small label / one delta line */}
+      <ScrollReveal>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-        <Card className="border-hairline shadow-xs">
+        <Card className="lift border-hairline shadow-xs">
           <CardContent className="p-4 sm:p-5">
-            <p className="text-3xl font-bold tabular">{stats.totalLunch}</p>
+            <p className="text-3xl font-bold tabular"><AnimatedNumber value={stats.totalLunch} /></p>
             <p className="mt-1 text-[13px] font-medium text-ink-secondary font-bengali">লাঞ্চ ({format(new Date(selectedDate), 'dd/MM')})</p>
             <p className="mt-0.5 text-xs text-ink-muted font-bengali">সদস্যের {stats.totalMembers > 0 ? Math.round((stats.totalLunch / stats.totalMembers) * 100) : 0}%</p>
           </CardContent>
         </Card>
-        <Card className="border-hairline shadow-xs">
+        <Card className="lift border-hairline shadow-xs">
           <CardContent className="p-4 sm:p-5">
-            <p className="text-3xl font-bold tabular">{stats.totalDinner}</p>
+            <p className="text-3xl font-bold tabular"><AnimatedNumber value={stats.totalDinner} /></p>
             <p className="mt-1 text-[13px] font-medium text-ink-secondary font-bengali">ডিনার ({format(new Date(selectedDate), 'dd/MM')})</p>
             <p className="mt-0.5 text-xs text-ink-muted font-bengali">সদস্যের {stats.totalMembers > 0 ? Math.round((stats.totalDinner / stats.totalMembers) * 100) : 0}%</p>
           </CardContent>
         </Card>
-        <Card className="border-hairline shadow-xs">
+        <Card className="lift border-hairline shadow-xs">
           <CardContent className="p-4 sm:p-5">
-            <p className="text-3xl font-bold tabular">{stats.monthTotalMeals}</p>
+            <p className="text-3xl font-bold tabular"><AnimatedNumber value={stats.monthTotalMeals} /></p>
             <p className="mt-1 text-[13px] font-medium text-ink-secondary font-bengali">এই মাসে মোট মিল</p>
             <p className="mt-0.5 text-xs text-ink-muted font-bengali">নিয়মিত + এক্সট্রা মিল</p>
           </CardContent>
         </Card>
-        <Card className="border-hairline shadow-xs">
+        <Card className="lift border-hairline shadow-xs">
           <CardContent className="p-4 sm:p-5">
-            <p className="text-3xl font-bold tabular">{stats.totalMembers}</p>
+            <p className="text-3xl font-bold tabular"><AnimatedNumber value={stats.totalMembers} /></p>
             <p className="mt-1 text-[13px] font-medium text-ink-secondary font-bengali">মোট সদস্য</p>
             <p className="mt-0.5 text-xs text-ink-muted font-bengali">সক্রিয় প্রোফাইল</p>
           </CardContent>
         </Card>
       </div>
+      </ScrollReveal>
 
       {inScope ? (
+      <ScrollReveal>
       <Card className="border-hairline shadow-xs animate-fade-up overflow-hidden">
         <CardHeader>
           <CardTitle className="font-bengali text-lg text-ink">
@@ -576,12 +575,15 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
           </div>
         </CardContent>
       </Card>
+      </ScrollReveal>
       ) : (
+        <ScrollReveal>
         <Card className="border-hairline shadow-xs animate-fade-up overflow-hidden">
           <CardContent className="py-10 text-center">
             <p className="font-bengali text-muted-foreground">এই তারিখটি আপনার পরিচালিত মাসের মধ্যে নয়।</p>
           </CardContent>
         </Card>
+        </ScrollReveal>
       )}
     </div>
   );
