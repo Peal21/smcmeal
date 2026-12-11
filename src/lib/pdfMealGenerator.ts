@@ -2,10 +2,18 @@ import { format } from 'date-fns';
 import { YEAR_LABELS, buildMealExportData, type ExtraMeal, type Meal, type Profile } from './mealExportData';
 
 const BATCH_COLORS = ['#1B5E20', '#0D47A1', '#4A148C', '#E65100', '#B71C1C', '#37474F'];
-const BATCH_LIGHT  = ['#E8F5E9', '#E3F2FD', '#F3E5F5', '#FFF3E0', '#FFEBEE', '#ECEFF1'];
+// Light tints of the same batches (Excel BATCH_LIGHT) — zebra rows + sub-header.
+const BATCH_LIGHT = ['#E8F5E9', '#E3F2FD', '#F3E5F5', '#FFF3E0', '#FFEBEE', '#ECEFF1'];
 
-// A4 landscape printable area at 5mm page margins: 287mm x 200mm.
-const PAGE_H_MM = 200;
+// Phone-screen page: 390 x 844 CSS px (iPhone 14 point size), portrait.
+// Margins live inside the sheet (10px top/bottom, 12px sides) so the
+// printable area is exactly one phone screen — screenshot-friendly.
+const PAGE_W_PX = 390;
+const PAGE_H_PX = 844;
+const PAD_X_PX = 12;
+const PAD_Y_PX = 10;
+const CONTENT_W_PX = PAGE_W_PX - PAD_X_PX * 2; // 366
+const CONTENT_H_PX = PAGE_H_PX - PAD_Y_PX * 2; // 824
 
 const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -22,7 +30,7 @@ export async function generateMealPdf(
   userSpecialMap?: Map<string, string[]>,
   specialSummary?: { label: string; value: number }[],
 ) {
-  const { batches, extraSummary, totalLunch, totalDinner, maxRows } = buildMealExportData(
+  const { batches, extraSummary, totalLunch, totalDinner } = buildMealExportData(
     profiles, meals, filterYears, extraMeals, isFeastDay, userSpecialMap,
   );
 
@@ -31,94 +39,90 @@ export async function generateMealPdf(
   const genderLabel = filterGender === 'male' ? 'ছাত্র হোস্টেল' : 'ছাত্রী হোস্টেল';
   const totalMembers = batches.reduce((s, b) => s + b.members.length, 0);
 
-  // ── Column widths: fixed table layout, percentages summing to exactly 100% ──
-  // Serial 3.2%; each batch gets an equal share split as নাম 46% / L 13% / D 13% / বিবিধ 28%.
-  // A <colgroup> + table-layout:fixed makes Chrome honour these exactly, so the
-  // table always spans the full page width — never overflowing, never cut off.
-  const SL_W = 3.2;
-  const batchW = bc > 0 ? (100 - SL_W) / bc : 100 - SL_W;
-  const colWidths: number[] = [SL_W];
-  for (let i = 0; i < bc; i++) {
-    colWidths.push(
-      +(batchW * 0.46).toFixed(2),
-      +(batchW * 0.13).toFixed(2),
-      +(batchW * 0.13).toFixed(2),
-      +(batchW * 0.28).toFixed(2),
-    );
-  }
-  // Absorb rounding drift into the last column so the widths total exactly 100.
-  if (colWidths.length > 1) {
-    const drift = +(100 - colWidths.reduce((a, b) => a + b, 0)).toFixed(2);
-    colWidths[colWidths.length - 1] = +(colWidths[colWidths.length - 1] + drift).toFixed(2);
-  }
+  // ── Column widths: Excel's 6 columns, fixed layout, exactly 100% ──
+  // ক্র. 7% / নাম 37% / L 7% / D 7% / এক্সট্রা আইটেম 19% / বিবিধ 23%.
+  // Batches are STACKED vertically (one band + sub-header + rows per
+  // batch) instead of side-by-side, so the sheet fits a 390px-wide page
+  // with no overflow, no cut-off columns.
+  const colWidths = [7, 37, 7, 7, 19, 23];
   const colgroup = `<colgroup>${colWidths.map((w) => `<col style="width:${w}%">`).join('')}</colgroup>`;
 
-  // ── Summary chips (one compact footer band instead of a tall vertical list) ──
-  const sumItems: { label: string; value: number; suffix?: string }[] = [
-    { label: 'মোট সদস্য', value: totalMembers, suffix: 'জন' },
-    { label: 'মোট লাঞ্চ', value: totalLunch },
-    { label: 'মোট ডিনার', value: totalDinner },
-    { label: 'মোট মিল', value: totalLunch + totalDinner },
-    ...extraSummary.map((s) => ({ label: s.label, value: s.value, suffix: 'জন' })),
-    ...(specialSummary || []).map((s) => ({ label: `⭐ ${s.label}`, value: s.value, suffix: 'জন' })),
+  // ── Summary: Excel-style YELLOW total rows (same values as the .xlsx) ──
+  // Total Lunch (incl. Extra) / Total Dinner (incl. Extra) / Total Meal
+  // Count, then one row per extra item and per special item.
+  const sumItems: { label: string; value: number }[] = [
+    { label: 'Total Lunch (incl. Extra)', value: totalLunch },
+    { label: 'Total Dinner (incl. Extra)', value: totalDinner },
+    { label: 'Total Meal Count', value: totalLunch + totalDinner },
+    ...extraSummary.map((s) => ({ label: s.label, value: s.value })),
+    ...(specialSummary || []).map((s) => ({ label: `⭐ ${s.label}`, value: s.value })),
   ];
-  const sumChips = sumItems
+
+  // ── Vertical fit: size rows + type from the member count so everything ──
+  // lands on ONE 390x844 phone page. Chrome (title 32 + date row 20 +
+  // batch bands + yellow total rows + footer 12 + gaps 17 + 10px safety)
+  // is reserved first; the remaining height is shared by the member rows
+  // AND one sub-header row per batch. In extreme cases (many members +
+  // many summary rows) the bands / total rows squeeze a little so the
+  // sheet still fits one page.
+  let bandHpx = 20;
+  let sumRowHpx = sumItems.length > 8 ? 14 : 16;
+  let chromePx = 91 + bc * bandHpx + sumItems.length * sumRowHpx;
+  const rowUnits = totalMembers + bc;
+  let rowsBudgetPx = Math.max(100, CONTENT_H_PX - chromePx);
+  if (totalMembers > 0 && rowsBudgetPx / rowUnits < 9.5) {
+    bandHpx = 18;
+    sumRowHpx = 13;
+    chromePx = 91 + bc * bandHpx + sumItems.length * sumRowHpx;
+    rowsBudgetPx = Math.max(100, CONTENT_H_PX - chromePx);
+  }
+  const rowHpx = totalMembers > 0
+    ? Math.min(28, Math.max(9.5, rowsBudgetPx / rowUnits))
+    : 28;
+  const fontPx = Math.max(7.5, Math.min(12.5, rowHpx * 0.68));
+  const headPx = Math.min(9.5, fontPx + 0.5);
+  const xtrPx = Math.max(7, fontPx - 0.5);
+  const bandPx = Math.min(11, fontPx + 1.5);
+  const padYpx = Math.max(0.2, (rowHpx - fontPx * 1.2) / 2);
+
+  // Yellow total rows (label 77% / value 23% — aligned with the main table).
+  const sumRowsHtml = sumItems
     .map(
-      (item) =>
-        `<span class="chip"><span class="chip-label">${esc(item.label)}</span>` +
-        `<span class="chip-val">${item.value}${item.suffix ? ' ' + esc(item.suffix) : ''}</span></span>`,
+      (s) =>
+        `<tr style="height:${sumRowHpx.toFixed(1)}px"><td class="sum-label">${esc(s.label)}</td>` +
+        `<td class="sum-val">${s.value}</td></tr>`,
     )
     .join('');
 
-  // ── Vertical fit: size rows + type from the row count so everything lands ──
-  // on ONE A4 landscape page. Chrome (title bar + 2 header rows + summary band
-  // + gaps) is reserved first; the remaining height is shared by the data rows.
-  const sumRows = Math.max(1, Math.ceil(sumItems.length / 6));
-  const chromeMm = 9 + 11 + sumRows * 8.5 + 5;
-  const rowsBudgetMm = Math.max(60, PAGE_H_MM - chromeMm - 2);
-  const rowHmm = maxRows > 0 ? Math.min(6.4, Math.max(3.6, rowsBudgetMm / maxRows)) : 6.4;
-  const fontPt = Math.max(6, Math.min(8.5, rowHmm * 1.32));
-  const headPt = Math.min(9.5, fontPt + 1);
-  const xtrPt = Math.max(5.5, fontPt - 0.5);
-  const chipPt = Math.min(8.5, fontPt + 0.5);
-  const chipValPt = Math.min(9.5, fontPt + 1.5);
-  const rowHpt = rowHmm * 2.83465;
-  const padYpt = Math.max(0.5, (rowHpt - fontPt * 1.22) / 2);
-
-  // ── Header rows ──────────────────────────────────────────────────────────────
-  const grpEnd = (isLast: boolean) => (isLast ? '' : ' class="grp-end"');
-  let hdr1 = `<th rowspan="2" class="sl-hdr grp-end">ক্র.<br>নং</th>`;
-  for (let i = 0; i < bc; i++) {
-    hdr1 += `<th colspan="4" class="batch-hdr${i === bc - 1 ? '' : ' grp-end'}" style="background:${BATCH_COLORS[i % BATCH_COLORS.length]}">${
-      esc(YEAR_LABELS[batches[i].year] || batches[i].year)
-    }</th>`;
-  }
-
-  let hdr2 = '';
-  for (let i = 0; i < bc; i++) {
-    const bg = BATCH_LIGHT[i % BATCH_LIGHT.length];
-    const fg = BATCH_COLORS[i % BATCH_COLORS.length];
-    const s  = `background:${bg};color:${fg}`;
-    hdr2 += `<th style="${s}">নাম</th><th style="${s}">L</th><th style="${s}">D</th><th style="${s}"${grpEnd(i === bc - 1)}>বিবিধ</th>`;
-  }
-
-  // ── Data rows (zebra-striped, batch groups split by a stronger divider) ─────
+  // ── Table body: one band + sub-header + rows per batch ───────────────
+  // (serial restarts per batch — mirrors the Excel sheet's batch sections).
+  // এক্সট্রা আইটেম = গরু/খাসি (m.extraItemText), বিবিধ = ডিম/স্পেশাল
+  // (m.otherExtraText) — the two Excel columns, split back apart.
+  const subHeads = ['ক্র.', 'নাম', 'L', 'D', 'এক্সট্রা আইটেম', 'বিবিধ'];
   let body = '';
-  for (let r = 0; r < maxRows; r++) {
-    body += `<tr${r % 2 === 1 ? ' class="zebra"' : ''}>`;
-    body += `<td class="sl grp-end">${r + 1}</td>`;
-    for (let i = 0; i < bc; i++) {
-      const m = batches[i].members[r];
-      const end = i === bc - 1 ? '' : ' grp-end';
-      body += `<td class="name">${m ? esc(m.name) : ''}</td>`;
-      body += `<td class="ld">${m ? esc(m.lunch) : ''}</td>`;
-      body += `<td class="ld">${m ? esc(m.dinner) : ''}</td>`;
-      body += `<td class="xtr${end}">${m ? esc(m.extraText) : ''}</td>`;
-    }
-    body += '</tr>';
+  for (let i = 0; i < bc; i++) {
+    const batch = batches[i];
+    const bg = BATCH_COLORS[i % BATCH_COLORS.length];
+    const light = BATCH_LIGHT[i % BATCH_LIGHT.length];
+    body += `<tr class="batch-band"><th colspan="6" style="background:${bg}">${esc(
+      YEAR_LABELS[batch.year] || batch.year,
+    )}</th></tr>`;
+    body += `<tr class="sub-head">${subHeads
+      .map((h) => `<th style="background:${light};color:${bg}">${h}</th>`)
+      .join('')}</tr>`;
+    batch.members.forEach((m, r) => {
+      body += `<tr${r % 2 === 0 ? ` class="zebra${i % BATCH_LIGHT.length}"` : ''}>`;
+      body += `<td class="sl">${r + 1}</td>`;
+      body += `<td class="name">${esc(m.name)}</td>`;
+      body += `<td class="ld">${esc(m.lunch)}</td>`;
+      body += `<td class="ld">${esc(m.dinner)}</td>`;
+      body += `<td class="xtr">${esc(m.extraItemText)}</td>`;
+      body += `<td class="xtr">${esc(m.otherExtraText)}</td>`;
+      body += '</tr>';
+    });
   }
-  if (maxRows === 0) {
-    body = `<tr><td class="sl grp-end">–</td><td colspan="${Math.max(1, bc * 4)}" style="text-align:center;padding:6mm 2mm;">কোনো তথ্য নেই</td></tr>`;
+  if (totalMembers === 0) {
+    body = `<tr><td colspan="6" style="text-align:center;padding:10px 4px;">কোনো তথ্য নেই</td></tr>`;
   }
 
   // ── Full HTML page ────────────────────────────────────────────────────────────
@@ -135,51 +139,61 @@ export async function generateMealPdf(
 
   body {
     font-family: 'Noto Sans Bengali', Arial, sans-serif;
-    background: #fff;
+    background: #e5e5e5;
     color: #111;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
-  /* ── Screen preview ── */
+  /* ── Screen preview: phone-width sheet, centred ── */
   .sheet {
-    width: 297mm;
-    margin: 10mm auto;
-    padding: 6mm;
+    width: ${PAGE_W_PX}px;
+    min-height: ${PAGE_H_PX}px;
+    margin: 10px auto;
+    padding: ${PAD_Y_PX}px ${PAD_X_PX}px;
     background: #fff;
-    box-shadow: 0 0 10px rgba(0,0,0,.15);
+    box-shadow: 0 0 12px rgba(0,0,0,.25);
   }
 
-  /* ── Print: exact A4 landscape, one page ── */
+  /* ── Print: exact phone-screen page, one page ── */
   @media print {
-    @page { size: A4 landscape; margin: 5mm; }
+    @page { size: ${PAGE_W_PX}px ${PAGE_H_PX}px; margin: 0; }
     body  { margin: 0; background: #fff; }
     .sheet {
       width: 100%;
+      min-height: auto;
       margin: 0;
-      padding: 0;
+      padding: ${PAD_Y_PX}px ${PAD_X_PX}px;
       box-shadow: none;
     }
     .no-print { display: none !important; }
   }
 
-  /* ── Title bar (single line) ── */
+  /* ── Title bar (Excel row 1: dark green, college + hostel) ── */
   .title-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6mm;
     background: #1B5E20;
     color: #fff;
     border: 1.5px solid #000;
-    padding: 2.2mm 3mm;
-    margin-bottom: 2mm;
+    padding: 6px 8px;
+    text-align: center;
   }
-  .title-bar .t-left  { font-size: 11.5pt; font-weight: 700; letter-spacing: .2px; white-space: nowrap; }
-  .title-bar .t-mid   { font-size: 10pt;   font-weight: 700; white-space: nowrap; }
-  .title-bar .t-right { font-size: 9pt;    font-weight: 600; white-space: nowrap; }
+  .title-bar .t-name { font-size: 14px; font-weight: 700; letter-spacing: .2px; line-height: 1.35; }
 
-  /* ── Main table (Excel-style grid) ── */
+  /* ── Date row (Excel row 2: light green, dark-green bold text) ── */
+  .date-row {
+    background: #E8F5E9;
+    color: #1B5E20;
+    border: 1.5px solid #000;
+    border-top: none;
+    padding: 4px 6px;
+    margin-bottom: 6px;
+    text-align: center;
+    font-size: 10.5px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+
+  /* ── Main table (Excel-style grid, phone-narrow) ── */
   .main-tbl {
     width: 100%;
     border-collapse: collapse;
@@ -189,37 +203,36 @@ export async function generateMealPdf(
   }
   .main-tbl th, .main-tbl td {
     border: 0.6px solid #8a8a8a;
-    padding: ${padYpt.toFixed(2)}pt 3pt;
-    font-size: ${fontPt.toFixed(2)}pt;
-    line-height: 1.22;
+    padding: ${padYpx.toFixed(2)}px 3px;
+    font-size: ${fontPx.toFixed(2)}px;
+    line-height: 1.2;
     vertical-align: middle;
     overflow: hidden;
   }
-  .main-tbl thead th {
-    font-size: ${headPt.toFixed(2)}pt;
+  /* Sub-header row (Excel row 4): batch tint + batch-colour text, set inline */
+  .sub-head th {
+    font-size: ${headPx.toFixed(2)}px;
+    font-weight: 700;
+    text-align: center;
     white-space: nowrap;
   }
   .main-tbl tr { page-break-inside: avoid; }
-  .sl-hdr {
-    background: #37474F;
+  /* Batch band: full-width coloured strip per batch */
+  .batch-band th {
     color: #fff;
-    text-align: center;
-    font-weight: 700;
-  }
-  .batch-hdr {
-    color: #fff;
-    text-align: center;
+    text-align: left;
+    font-size: ${bandPx.toFixed(2)}px;
     font-weight: 700;
     letter-spacing: .3px;
+    padding: 3px 6px;
   }
-  .main-tbl thead tr:nth-child(2) th {
-    font-weight: 700;
-    text-align: center;
-  }
-  /* Stronger divider between batch groups */
-  .grp-end { border-right: 1.2px solid #555 !important; }
-  /* Zebra rows */
-  tr.zebra td { background: #F4F6F4; }
+  /* Zebra rows: each batch's own light tint (Excel BATCH_LIGHT) */
+  tr.zebra0 td { background: #E8F5E9; }
+  tr.zebra1 td { background: #E3F2FD; }
+  tr.zebra2 td { background: #F3E5F5; }
+  tr.zebra3 td { background: #FFF3E0; }
+  tr.zebra4 td { background: #FFEBEE; }
+  tr.zebra5 td { background: #ECEFF1; }
   .sl {
     text-align: center;
     font-weight: 600;
@@ -234,39 +247,36 @@ export async function generateMealPdf(
     font-weight: 700;
   }
   .xtr {
-    font-size: ${xtrPt.toFixed(2)}pt;
+    font-size: ${xtrPx.toFixed(2)}px;
     white-space: normal;
     word-break: break-word;
   }
 
-  /* ── Summary band (totals as chips, one compact strip) ── */
-  .sum-band {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2mm;
-    align-items: stretch;
-    background: #E8F5E9;
-    border: 1.5px solid #1B5E20;
-    padding: 2mm;
-    margin-top: 2.5mm;
+  /* ── Summary: Excel-style YELLOW total rows ── */
+  .sum-tbl {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    border: 1.5px solid #000;
+    margin-top: 6px;
+    page-break-inside: avoid;
   }
-  .chip {
-    display: inline-flex;
-    align-items: baseline;
-    gap: 1.5mm;
-    background: #fff;
-    border: 1px solid #9e9e9e;
-    padding: 1.2mm 2.5mm;
-    font-size: ${chipPt.toFixed(2)}pt;
-    white-space: nowrap;
+  .sum-tbl td {
+    background: #FFF9C4;
+    border: 0.6px solid #8a8a8a;
+    font-weight: 700;
+    padding: 2px 6px;
+    line-height: 1.2;
+    vertical-align: middle;
+    overflow: hidden;
   }
-  .chip-label { color: #424242; font-weight: 600; }
-  .chip-val   { color: #1B5E20; font-weight: 700; font-size: ${chipValPt.toFixed(2)}pt; }
+  .sum-label { font-size: 9px; text-align: left; }
+  .sum-val   { font-size: 10px; text-align: center; }
 
   /* ── Footer ── */
   .foot {
-    margin-top: 2mm;
-    font-size: 6.5pt;
+    margin-top: 5px;
+    font-size: 7px;
     color: #666;
     display: flex;
     justify-content: space-between;
@@ -275,7 +285,7 @@ export async function generateMealPdf(
   /* ── Print button (screen only) ── */
   .print-btn {
     display: block;
-    margin: 8mm auto;
+    margin: 8px auto;
     padding: 10px 30px;
     background: #1B5E20;
     color: #fff;
@@ -293,21 +303,19 @@ export async function generateMealPdf(
 <button class="print-btn no-print" onclick="window.print()">🖨️ PDF হিসেবে সেভ করুন (Print → Save as PDF)</button>
 <div class="sheet">
   <div class="title-bar">
-    <span class="t-left">সাতক্ষীরা মেডিকেল কলেজ ডাইনিং</span>
-    <span class="t-mid">${esc(genderLabel)} • দৈনিক মিল শিট</span>
-    <span class="t-right">তারিখ: ${dateLabel}</span>
+    <div class="t-name">সাতক্ষীরা মেডিকেল কলেজ ডাইনিং (${esc(genderLabel)})</div>
   </div>
+  <div class="date-row">তারিখ - ${dateLabel}</div>
 
   <table class="main-tbl">
     ${colgroup}
-    <thead>
-      <tr>${hdr1}</tr>
-      <tr>${hdr2}</tr>
-    </thead>
     <tbody>${body}</tbody>
   </table>
 
-  <div class="sum-band">${sumChips}</div>
+  <table class="sum-tbl">
+    <colgroup><col style="width:77%"><col style="width:23%"></colgroup>
+    <tbody>${sumRowsHtml}</tbody>
+  </table>
 
   <div class="foot">
     <span>সাতক্ষীরা মেডিকেল কলেজ ডাইনিং — মিল শিট</span>
