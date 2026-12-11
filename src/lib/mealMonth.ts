@@ -12,9 +12,47 @@ type MealMonthRecord = {
   meal_rate?: number | null;
   total_expense?: number | null;
   manager_user_id?: string | null;
+  next_manager_user_id?: string | null;
   created_at?: string;
   updated_at?: string;
 };
+
+/**
+ * Month-scoped access (user-confirmed rules):
+ * - super_admin: edit + view everything.
+ * - The month's OWNER (manager_user_id): edit + view that month,
+ *   whether it is the active month or one of his past months.
+ * - The current manager (meal_manager role) who does NOT own this
+ *   month: view-only (old months are read-only for him).
+ * - Anyone else (incl. a past manager looking at someone else's
+ *   month): no view, no edit.
+ */
+export function getMonthAccess(args: {
+  month: { id: string; is_active: boolean; manager_user_id?: string | null } | null | undefined;
+  userId?: string | null;
+  isAdmin: boolean;
+  isManager: boolean;
+  isHistoricalManager: boolean;
+}): { canEdit: boolean; canView: boolean } {
+  const { month, userId, isAdmin, isManager } = args;
+  if (!month) return { canEdit: false, canView: false };
+  if (isAdmin) return { canEdit: true, canView: true };
+  if (userId && month.manager_user_id === userId) return { canEdit: true, canView: true };
+  if (isManager) return { canEdit: false, canView: true };
+  return { canEdit: false, canView: false };
+}
+
+/** The meal month whose date range contains `dateStr` (yyyy-MM-dd). */
+export function findMonthForDate(months: MealMonthRecord[], dateStr: string): MealMonthRecord | null {
+  return (
+    months.find((m) => m.start_date && m.end_date && m.start_date <= dateStr && m.end_date >= dateStr) ||
+    months.find((m) => {
+      const [y, mo] = dateStr.split('-').map(Number);
+      return m.year === y && m.month === mo;
+    }) ||
+    null
+  );
+}
 
 const toDateKey = (date: Date) => format(date, 'yyyy-MM-dd');
 
@@ -63,7 +101,11 @@ export async function fetchResolvedMealMonth(referenceDate = new Date()) {
       // Deactivate previous active month
       await supabase.from('meal_months').update({ is_active: false } as any).eq('is_active', true);
 
-      // Create new active month
+      // Create new active month. Its owner is the NEXT manager selected
+      // in advance (next_manager_user_id) — never the old manager by
+      // default. Only when nobody was selected does the current
+      // manager carry over (he is still the manager then).
+      const nextOwner = (resolved as MealMonthRecord).next_manager_user_id ?? resolved.manager_user_id;
       const { data: inserted, error: insertErr } = await supabase
         .from('meal_months')
         .insert({
@@ -73,7 +115,7 @@ export async function fetchResolvedMealMonth(referenceDate = new Date()) {
           meal_rate: 0,
           extra_charge: 0,
           is_active: true,
-          manager_user_id: resolved.manager_user_id,
+          manager_user_id: nextOwner,
           start_date: startStr,
           end_date: endStr,
         } as any)

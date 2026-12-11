@@ -13,7 +13,7 @@ import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
 import { Settings, Calculator, UserCheck, ShieldCheck, UserPlus, Send, ArrowRightCircle, CalendarDays, Save, History, Plus, Clock, X, Bot, Copy, CheckCircle2, Sparkles, RefreshCw } from 'lucide-react';
 import { format } from 'date-fns';
-import { getMealMonthDateRange } from '@/lib/mealMonth';
+import { getMealMonthDateRange, getMonthAccess } from '@/lib/mealMonth';
 import { sortByRoll } from '@/lib/sortMembers';
 import { getExtraMealEquivalent } from '@/lib/feastDay';
 
@@ -31,11 +31,12 @@ type MealMonthRecord = {
   extra_charge: number;
   min_meals?: number | null;
   manager_user_id: string | null;
+  next_manager_user_id: string | null;
   created_at: string;
 };
 
 export default function MonthSettings() {
-  const { user, isManager, isAdmin, isHistoricalManager } = useAuth();
+  const { user, isManager, isAdmin, isHistoricalManager, refreshProfile } = useAuth();
   const isOnlyHistoricalManager = isHistoricalManager && !isManager && !isAdmin;
   const [allMonths, setAllMonths] = useState<MealMonthRecord[]>([]);
   const [selectedMonthId, setSelectedMonthId] = useState<string>('');
@@ -113,6 +114,18 @@ export default function MonthSettings() {
   // When selected month changes, load its data
   const selectedMonth = allMonths.find(m => m.id === selectedMonthId) || null;
 
+  // Month-scoped edit for the selected month: its owner edits it, the
+  // current manager on an old month is view-only.
+  const canEditSelectedMonth = getMonthAccess({ month: selectedMonth, userId: user?.id, isAdmin, isManager, isHistoricalManager }).canEdit;
+  const activeMonth = allMonths.find(m => m.is_active) || null;
+  // The next manager can be picked by the admin or by the owner of the
+  // active month (the current manager) — not by role alone, so a
+  // handover that already happened can't be re-done by the old manager.
+  const canSelectNextManager = isAdmin || (activeMonth?.manager_user_id === user?.id);
+  const pendingNextManagerName = activeMonth?.next_manager_user_id
+    ? members.find(m => m.user_id === activeMonth.next_manager_user_id)?.full_name || ''
+    : '';
+
   useEffect(() => {
     if (selectedMonth) {
       setManualMealRate(String(selectedMonth.meal_rate || ''));
@@ -123,6 +136,9 @@ export default function MonthSettings() {
       setEndDate(selectedMonth.end_date || '');
       fetchMonthMealCount(selectedMonth);
     }
+    // Show the pending next manager (if one was selected in advance).
+    const active = allMonths.find(m => m.is_active);
+    if (active?.next_manager_user_id) setNextManager(active.next_manager_user_id);
   }, [selectedMonthId, allMonths]);
 
   const fetchMonthMealCount = async (month: MealMonthRecord) => {
@@ -141,6 +157,7 @@ export default function MonthSettings() {
 
   const saveMonthSettings = async () => {
     if (!user || !selectedMonth) return;
+    if (!canEditSelectedMonth) { toast.error('এই মাসটি এডিট করার অনুমতি নেই'); return; }
     if (startDate && endDate && startDate > endDate) {
       toast.error('শুরুর তারিখ শেষের তারিখের চেয়ে পরে হতে পারে না!');
       return;
@@ -175,7 +192,12 @@ export default function MonthSettings() {
     const parsedStart = new Date(newMonthFormStart);
 
     // Deactivate all
+    const prevActive = allMonths.find(m => m.is_active) || null;
     await supabase.from('meal_months').update({ is_active: false } as any).eq('is_active', true);
+
+    // The new month belongs to the next manager selected in advance
+    // (or the creator when nobody was selected).
+    const newOwner = prevActive?.next_manager_user_id || nextManager || user.id;
 
     const { data: newMonth, error } = await supabase.from('meal_months').insert({
       month: parsedStart.getMonth() + 1,
@@ -184,12 +206,14 @@ export default function MonthSettings() {
       meal_rate: 0,
       extra_charge: 0,
       is_active: true,
-      manager_user_id: user.id,
+      manager_user_id: newOwner,
       start_date: newMonthFormStart,
       end_date: newMonthFormEnd,
     } as any).select().single();
 
     if (error) { toast.error(error.message); return; }
+    // Month boundary: role follows ownership now, not before.
+    await applyHandover(prevActive?.manager_user_id ?? null, newOwner);
     toast.success('নতুন মাস তৈরি হয়েছে');
     setShowNewMonthForm(false);
     setNewMonthFormStart('');
@@ -201,6 +225,12 @@ export default function MonthSettings() {
   // Finalize selected month: calculate carry-forward and create/update next month
   const finalizeMonth = async () => {
     if (!user || !selectedMonth) return;
+    // Finalize is the month-boundary action: only the manager of the
+    // ACTIVE month (or admin) may run it, never on an old month.
+    if (!canEditSelectedMonth || !selectedMonth.is_active) {
+      toast.error('এই মাসটি শেষ করার অনুমতি নেই');
+      return;
+    }
     setFinalizing(true);
 
     try {
@@ -249,10 +279,21 @@ export default function MonthSettings() {
 
       // Find or create next month
       let nextMonthId: string;
+      let incomingManagerId: string | null = null;
       const nextMonthRecord = allMonths.find(m => m.id !== selectedMonth.id && m.is_active);
+      // The next manager selected in advance takes over at this boundary.
+      const pendingNext = (selectedMonth as any).next_manager_user_id || nextManager || null;
 
       if (nextMonthRecord) {
         nextMonthId = nextMonthRecord.id;
+        // If the next month already exists (e.g. auto-rollover created
+        // it) but still names the old manager, fix its owner now.
+        if (pendingNext && nextMonthRecord.manager_user_id !== pendingNext) {
+          await supabase.from('meal_months').update({ manager_user_id: pendingNext } as any).eq('id', nextMonthRecord.id);
+          incomingManagerId = pendingNext;
+        } else {
+          incomingManagerId = nextMonthRecord.manager_user_id;
+        }
       } else if (newMonthStart && newMonthEnd) {
         // Create next month
         const parsedStart = new Date(newMonthStart);
@@ -265,7 +306,7 @@ export default function MonthSettings() {
           meal_rate: 0,
           extra_charge: 0,
           is_active: true,
-          manager_user_id: user.id,
+          manager_user_id: pendingNext || user.id,
           start_date: newMonthStart,
           end_date: newMonthEnd,
         } as any).select().single();
@@ -276,14 +317,16 @@ export default function MonthSettings() {
           return;
         }
         nextMonthId = (newMonth as any).id;
+        incomingManagerId = (newMonth as any).manager_user_id;
       } else {
         toast.error('নতুন মাসের তারিখ দিন!');
         setFinalizing(false);
         return;
       }
 
-      // Mark finalized month as inactive
-      await supabase.from('meal_months').update({ is_active: false } as any).eq('id', selectedMonth.id);
+      // Mark finalized month as inactive (its pending next manager is
+      // consumed now, so clear it).
+      await supabase.from('meal_months').update({ is_active: false, next_manager_user_id: null } as any).eq('id', selectedMonth.id);
 
       // Calculate carry-forward
       const currentMinMeals = Number((selectedMonth as any).min_meals ?? 0);
@@ -314,6 +357,10 @@ export default function MonthSettings() {
         if (balError) toast.error('ক্যারি ফরওয়ার্ড সেভ ব্যর্থ: ' + balError.message);
       }
 
+      // Month boundary: role follows ownership now. The outgoing
+      // manager keeps editing his own (past) months through ownership.
+      await applyHandover(selectedMonth.manager_user_id, incomingManagerId);
+
       toast.success('মাস শেষ হয়েছে! ক্যারি ফরওয়ার্ড নতুন মাসে যুক্ত হয়েছে।');
       setShowFinalizeDialog(false);
       const months = await fetchAllMonths();
@@ -325,15 +372,45 @@ export default function MonthSettings() {
     }
   };
 
+  // Role swap at the month boundary ONLY. Ownership (manager_user_id)
+  // is what actually gates editing, so the role is just the
+  // "current manager" badge: grant it to the incoming manager and
+  // take it from the outgoing one. Best-effort — if RLS blocks it
+  // (e.g. a historical owner finalizing), ownership still stands.
+  const applyHandover = async (outgoingUserId: string | null, incomingUserId: string | null) => {
+    if (!incomingUserId || !outgoingUserId || incomingUserId === outgoingUserId) return;
+    if (!isManager && !isAdmin) return;
+    const { error: grantErr } = await supabase.from('user_roles').upsert(
+      { user_id: incomingUserId, role: 'meal_manager' as any } as any,
+      { onConflict: 'user_id,role' }
+    );
+    if (grantErr) { console.warn('[Handover] grant role failed:', grantErr.message); return; }
+    const { error: revokeErr } = await supabase.from('user_roles').delete().eq('user_id', outgoingUserId).eq('role', 'meal_manager');
+    if (revokeErr) console.warn('[Handover] revoke role failed:', revokeErr.message);
+    await refreshProfile();
+  };
+
+  // Select the NEXT manager in advance. Nothing changes right now —
+  // no role swap, no ownership change. The choice is stored on the
+  // active month and takes effect at finalize / new-month creation.
   const assignNextManager = async () => {
     if (!nextManager) return;
-    const { error: deleteErr } = await supabase.from('user_roles').delete().eq('role', 'meal_manager');
-    if (deleteErr) { toast.error('পুরোনো ম্যানেজার সরাতে ব্যর্থ: ' + deleteErr.message); return; }
-
-    const { error: insertErr } = await supabase.from('user_roles').insert({ user_id: nextManager, role: 'meal_manager' as any });
-    if (insertErr) { toast.error('নতুন ম্যানেজার নির্ধারণ ব্যর্থ: ' + insertErr.message); return; }
-
+    const active = allMonths.find(m => m.is_active) || selectedMonth;
+    if (!active) { toast.error('সক্রিয় মাস পাওয়া যায়নি'); return; }
+    const { error } = await supabase.from('meal_months').update({ next_manager_user_id: nextManager } as any).eq('id', active.id);
+    if (error) { toast.error(error.message); return; }
     toast.success('নতুন ম্যানেজার নির্ধারণ হয়েছে');
+    fetchAllMonths();
+  };
+
+  const clearNextManager = async () => {
+    const active = allMonths.find(m => m.is_active) || selectedMonth;
+    if (!active) return;
+    const { error } = await supabase.from('meal_months').update({ next_manager_user_id: null } as any).eq('id', active.id);
+    if (error) { toast.error(error.message); return; }
+    setNextManager('');
+    toast.success('পরবর্তী ম্যানেজার বাতিল হয়েছে');
+    fetchAllMonths();
   };
 
   const saveTelegramSettings = async () => {
@@ -569,34 +646,34 @@ export default function MonthSettings() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <Label className="font-bengali">শুরুর তারিখ</Label>
-                    <Input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} />
+                    <Input type="date" value={startDate} onChange={e => setStartDate(e.target.value)} disabled={!canEditSelectedMonth} />
                   </div>
                   <div>
                     <Label className="font-bengali">শেষ তারিখ</Label>
-                    <Input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} />
+                    <Input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} disabled={!canEditSelectedMonth} />
                   </div>
                 </div>
                 <div>
                   <Label className="font-bengali">মিল রেট (টাকা)</Label>
-                  <Input type="number" value={manualMealRate} onChange={e => setManualMealRate(e.target.value)} placeholder="যেমন: 65" />
+                  <Input type="number" value={manualMealRate} onChange={e => setManualMealRate(e.target.value)} placeholder="যেমন: 65" disabled={!canEditSelectedMonth} />
                   <p className="text-xs text-muted-foreground font-bengali mt-1">
                     যেকোনো সময় যেকোনো মাসের রেট সেট/পরিবর্তন করুন
                   </p>
                 </div>
                 <div>
                   <Label className="font-bengali">অতিরিক্ত চার্জ (টাকা/মাস)</Label>
-                  <Input type="number" value={extraCharge} onChange={e => setExtraCharge(e.target.value)} placeholder="যেমন: 200" />
+                  <Input type="number" value={extraCharge} onChange={e => setExtraCharge(e.target.value)} placeholder="যেমন: 200" disabled={!canEditSelectedMonth} />
                 </div>
                 <div>
                   <Label className="font-bengali">সর্বনিম্ন মিল (Minimum Meals)</Label>
-                  <Input type="number" value={minMeals} onChange={e => setMinMeals(e.target.value)} placeholder="যেমন: 30" min="0" />
+                  <Input type="number" value={minMeals} onChange={e => setMinMeals(e.target.value)} placeholder="যেমন: 30" min="0" disabled={!canEditSelectedMonth} />
                   <p className="text-xs text-muted-foreground font-bengali mt-1">
                     কারো মিল এই সংখ্যার নিচে হলে, হিসাবে এই সংখ্যাই গণ্য হবে। ০ মানে নিষ্ক্রিয়।
                   </p>
                 </div>
                 <div>
                   <Label className="font-bengali">মোট খরচ (টাকা) — ঐচ্ছিক</Label>
-                  <Input type="number" value={totalExpense} onChange={e => setTotalExpense(e.target.value)} placeholder="মোট খরচ লিখুন" />
+                  <Input type="number" value={totalExpense} onChange={e => setTotalExpense(e.target.value)} placeholder="মোট খরচ লিখুন" disabled={!canEditSelectedMonth} />
                 </div>
 
                 {/* Summary */}
@@ -625,33 +702,54 @@ export default function MonthSettings() {
                   )}
                 </div>
 
-                <Button onClick={saveMonthSettings} className="w-full font-bengali gap-1">
-                  <Save className="h-4 w-4" /> সেভ করুন
-                </Button>
+                {canEditSelectedMonth && (
+                  <Button onClick={saveMonthSettings} className="w-full font-bengali gap-1">
+                    <Save className="h-4 w-4" /> সেভ করুন
+                  </Button>
+                )}
 
-                {/* Finalize — only for months with rate set */}
-                {Number(selectedMonth.meal_rate) > 0 && (
+                {/* Finalize — only for months with rate set, only by the
+                    manager of the active month (or admin). It is the
+                    month-boundary action where the next manager takes over. */}
+                {Number(selectedMonth.meal_rate) > 0 && canEditSelectedMonth && selectedMonth.is_active && (
                   <Button onClick={openFinalizeDialog} variant="destructive" className="w-full font-bengali gap-1">
                     <ArrowRightCircle className="h-4 w-4" /> মাস শেষ করুন ও ক্যারি ফরওয়ার্ড
                   </Button>
                 )}
               </div>
 
-              {!isOnlyHistoricalManager && (
-                <div className="space-y-4">
-                  <div>
-                    <Label className="font-bengali">পরবর্তী ম্যানেজার নির্ধারণ</Label>
-                    <Select value={nextManager} onValueChange={setNextManager}>
-                      <SelectTrigger><SelectValue placeholder="সদস্য নির্বাচন করুন" /></SelectTrigger>
-                      <SelectContent>
-                        {members.map(m => <SelectItem key={m.user_id} value={m.user_id}>{m.full_name}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <Button onClick={assignNextManager} variant="secondary" className="w-full font-bengali gap-1" disabled={!nextManager}>
-                    <UserCheck className="h-4 w-4" /> ম্যানেজার নির্ধারণ করুন
-                  </Button>
+              <div className="space-y-4">
+                {/* Next manager: picked in advance by the admin or by the
+                    owner of the active month. Nothing changes now — the
+                    choice takes effect at the month boundary. */}
+                {canSelectNextManager && (
+                  <>
+                    <div>
+                      <Label className="font-bengali">পরবর্তী ম্যানেজার নির্ধারণ</Label>
+                      <Select value={nextManager} onValueChange={setNextManager}>
+                        <SelectTrigger><SelectValue placeholder="সদস্য নির্বাচন করুন" /></SelectTrigger>
+                        <SelectContent>
+                          {members.map(m => <SelectItem key={m.user_id} value={m.user_id}>{m.full_name}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                      {pendingNextManagerName && (
+                        <p className="text-xs text-muted-foreground font-bengali mt-1">
+                          পরবর্তী মাসের ম্যানেজার: {pendingNextManagerName} — মাস শেষ হলে কার্যকর হবে
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex gap-2">
+                      <Button onClick={assignNextManager} variant="secondary" className="flex-1 font-bengali gap-1" disabled={!nextManager}>
+                        <UserCheck className="h-4 w-4" /> ম্যানেজার নির্ধারণ করুন
+                      </Button>
+                      {activeMonth?.next_manager_user_id && (
+                        <Button onClick={clearNextManager} variant="outline" className="font-bengali">বাতিল</Button>
+                      )}
+                    </div>
+                  </>
+                )}
 
+                {!isOnlyHistoricalManager && (
                   <Card className="border-dashed">
                     <CardContent className="p-4">
                       <div className="flex items-center justify-between">
@@ -666,8 +764,8 @@ export default function MonthSettings() {
                       </p>
                     </CardContent>
                   </Card>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </CardContent>
         </Card>

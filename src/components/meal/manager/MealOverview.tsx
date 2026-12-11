@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,7 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { format, addDays, getDay } from 'date-fns';
 import { Utensils, Sun, Moon, Users, Calendar, Search, Plus, Minus, Edit2, RefreshCw } from 'lucide-react';
-import { fetchResolvedMealMonth, getMealMonthDateRange } from '@/lib/mealMonth';
+import { fetchResolvedMealMonth, getMealMonthDateRange, getMonthAccess, findMonthForDate } from '@/lib/mealMonth';
 import { sortByRoll } from '@/lib/sortMembers';
 import { getExtraMealEquivalent, isDefaultFeastDay } from '@/lib/feastDay';
 
@@ -56,7 +56,8 @@ const parseOptionLabels = (raw?: string | null): string[] =>
     .map(v => EXTRA_OPTIONS_MAP[v] || v);
 
 export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats: { totalLunch: number; totalDinner: number; totalMembers: number; monthTotalMeals: number }) => void }) {
-  const { user, isManager, isAdmin } = useAuth();
+  const { user, isManager, isAdmin, isHistoricalManager } = useAuth();
+  const isOnlyHistoricalManager = isHistoricalManager && !isManager && !isAdmin;
   const [stats, setStats] = useState({ totalLunch: 0, totalDinner: 0, totalMembers: 0, monthTotalMeals: 0 });
   const [selectedDate, setSelectedDate] = useState(format(addDays(new Date(), 1), 'yyyy-MM-dd'));
   const [dateMeals, setDateMeals] = useState<any[]>([]);
@@ -64,10 +65,60 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
   const [profiles, setProfiles] = useState<any[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [syncing, setSyncing] = useState(false);
+  const [months, setMonths] = useState<any[]>([]);
+  // One-time landing: a past manager opens on his latest own month
+  // instead of tomorrow (which is outside his months).
+  const dateAutoPicked = useRef(false);
+
+  useEffect(() => {
+    supabase.from('meal_months').select('id,is_active,manager_user_id,start_date,end_date').then(({ data }) => setMonths(data || []));
+  }, []);
+
+  // Which month does the selected date belong to, and may this user
+  // edit it? Owner of the month: edit. Current manager on an old
+  // month: view-only. Past manager on someone else's month: nothing.
+  const dateMonth = useMemo(() => findMonthForDate(months, selectedDate), [months, selectedDate]);
+  const canEdit = useMemo(() => {
+    // While the months list is still loading, fall back to the old
+    // role check so the switches don't flash hidden for the manager.
+    if (months.length === 0) return isManager || isAdmin;
+    return getMonthAccess({ month: dateMonth, userId: user?.id, isAdmin, isManager, isHistoricalManager }).canEdit;
+  }, [months, dateMonth, user, isAdmin, isManager, isHistoricalManager]);
+  // Past managers have no access at all to other months — not even view.
+  const inScope = months.length === 0 || !isOnlyHistoricalManager || (dateMonth?.manager_user_id === user?.id ?? false);
+
+  // Clamp the date picker to the past manager's own months.
+  const ownMonths = useMemo(
+    () => (isOnlyHistoricalManager ? months.filter(m => m.manager_user_id === user?.id) : []),
+    [months, isOnlyHistoricalManager, user]
+  );
+  const ownDateRange = useMemo(() => {
+    if (!ownMonths.length) return null;
+    const starts = ownMonths.map(m => m.start_date).filter(Boolean).sort();
+    const ends = ownMonths.map(m => m.end_date).filter(Boolean).sort();
+    return { min: starts[0] || undefined, max: ends[ends.length - 1] || undefined };
+  }, [ownMonths]);
+
+  useEffect(() => {
+    if (!dateAutoPicked.current && isOnlyHistoricalManager && ownMonths.length > 0) {
+      dateAutoPicked.current = true;
+      if (!findMonthForDate(ownMonths, selectedDate)) {
+        const latest = [...ownMonths].sort((a, b) => (b.end_date || '').localeCompare(a.end_date || ''))[0];
+        if (latest?.end_date) setSelectedDate(latest.end_date);
+      }
+    }
+  }, [ownMonths, isOnlyHistoricalManager, selectedDate]);
 
   const fetchStats = async () => {
+    // A past manager looking outside his own months sees nothing.
+    if (isOnlyHistoricalManager && !inScope) {
+      setStats({ totalLunch: 0, totalDinner: 0, totalMembers: 0, monthTotalMeals: 0 });
+      return;
+    }
     const now = new Date();
-    const { data: mm } = await fetchResolvedMealMonth(now);
+    // The month total follows the month of the selected date, so a
+    // manager viewing an old month sees that month's total.
+    const mm = dateMonth ?? (await fetchResolvedMealMonth(now)).data;
     const { start: startOfMonth, end: endOfMonth } = getMealMonthDateRange(mm, now);
 
     const [mealsRes, membersRes, monthMealsRes, monthExtrasRes] = await Promise.all([
@@ -119,11 +170,13 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
     }
   };
 
-  useEffect(() => { fetchStats(); fetchDateMeals(); }, [selectedDate]);
+  useEffect(() => { fetchStats(); fetchDateMeals(); }, [selectedDate, months]);
 
   // Share the already-fetched stats with the admin hero banner in
   // ManagerDashboard — no extra Supabase query, just the same numbers.
-  useEffect(() => { onStatsChange?.(stats); }, [stats, onStatsChange]);
+  // Out of scope (a past manager on someone else's month): report zeros.
+  const emptyStats = { totalLunch: 0, totalDinner: 0, totalMembers: 0, monthTotalMeals: 0 };
+  useEffect(() => { onStatsChange?.(inScope ? stats : emptyStats); }, [stats, inScope, onStatsChange]);
 
   // Realtime updates
   useEffect(() => {
@@ -135,10 +188,10 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => { fetchDateMeals(); })
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, [selectedDate]);
+  }, [selectedDate, months]);
 
   const managerToggleMeal = async (userId: string, mealDate: string, type: 'lunch' | 'dinner', value: boolean) => {
-    if (!isManager && !isAdmin) return;
+    if (!canEdit) return;
     const existing = dateMeals.find(m => m.user_id === userId);
     const updatePayload = type === 'lunch' ? { lunch: value } : { dinner: value };
     if (existing) {
@@ -176,7 +229,7 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
   };
 
   const addExtraMeal = async (userId: string, mealType: 'lunch' | 'dinner') => {
-    if (!user) return;
+    if (!user || !canEdit) return;
     const feast = isFeastDay(selectedDate);
     const { error } = await supabase.from('extra_meals').insert({
       user_id: userId,
@@ -197,6 +250,7 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
   };
 
   const updateExtraQuantity = async (extraId: string, newQty: number) => {
+    if (!canEdit) return;
     if (newQty < 1) {
       const { error } = await supabase.from('extra_meals').delete().eq('id', extraId);
       if (error) toast.error(error.message);
@@ -232,10 +286,9 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
   });
 
   const filteredProfiles = sortByRoll(profiles.filter(p => !searchQuery || p.full_name.toLowerCase().includes(searchQuery.toLowerCase())));
-  const canEdit = isManager || isAdmin;
 
   const managerToggleExtra = async (userId: string, mealType: 'lunch' | 'dinner', optionValue: string, checked: boolean) => {
-    if (!isManager && !isAdmin) return;
+    if (!canEdit) return;
     const existing = dateMeals.find(m => m.user_id === userId);
     let currentExtras: string[] = [];
     if (mealType === 'lunch') {
@@ -276,7 +329,7 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
 
       <div className="flex items-center gap-3 flex-wrap">
         <Calendar className="h-5 w-5 text-primary" />
-        <Input type="date" value={selectedDate} onChange={e => setSelectedDate(e.target.value)} className="w-auto min-h-[44px]" />
+        <Input type="date" value={selectedDate} onChange={e => setSelectedDate(e.target.value)} min={ownDateRange?.min} max={ownDateRange?.max} className="w-auto min-h-[44px]" />
         <Badge variant="outline" className="font-bengali">{format(new Date(selectedDate), 'dd MMMM yyyy')}</Badge>
         {isFeastDay(selectedDate) && <Badge variant="destructive" className="font-bengali">Feast Day</Badge>}
         {canEdit && (
@@ -332,6 +385,7 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
         </Card>
       </div>
 
+      {inScope ? (
       <Card className="holo-card animate-fade-in-up overflow-hidden">
         <CardHeader>
           <CardTitle className="font-bengali text-lg">
@@ -529,6 +583,13 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
           </div>
         </CardContent>
       </Card>
+      ) : (
+        <Card className="holo-card animate-fade-in-up overflow-hidden">
+          <CardContent className="py-10 text-center">
+            <p className="font-bengali text-muted-foreground">এই তারিখটি আপনার পরিচালিত মাসের মধ্যে নয়।</p>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

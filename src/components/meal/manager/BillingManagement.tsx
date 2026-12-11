@@ -13,7 +13,7 @@ import { Calculator, Search, TrendingUp, TrendingDown, Minus, ChevronRight, Sun,
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { format, getDay } from 'date-fns';
-import { getMealMonthDateRange } from '@/lib/mealMonth';
+import { getMealMonthDateRange, getMonthAccess } from '@/lib/mealMonth';
 import { sortByRoll } from '@/lib/sortMembers';
 import { getExtraMealEquivalent, isDefaultFeastDay } from '@/lib/feastDay';
 
@@ -223,10 +223,13 @@ export default function BillingManagement() {
     return () => { supabase.removeChannel(channel); };
   }, [mealMonth, fetchDataForMonth]);
 
-  const canEdit = isManager || isAdmin;
+  // Month-scoped edit: owner of this month edits it; the current
+  // manager on an old month is view-only; a past manager on someone
+  // else's month sees nothing (his month list is already filtered).
+  const canEdit = getMonthAccess({ month: mealMonth, userId: user?.id, isAdmin, isManager, isHistoricalManager }).canEdit;
 
   const saveMealCountOverride = async (userId: string, newCount: number) => {
-    if (!mealMonth) return;
+    if (!mealMonth || !canEdit) return;
     const { error } = await supabase.from('member_balances').upsert({
       user_id: userId,
       month_id: mealMonth.id,
@@ -347,7 +350,9 @@ export default function BillingManagement() {
                 const prevExtra = prevMonthData?.extraCharge || 0;
                 const prevCost = prevMeals * prevRate + (prevMeals > 0 ? prevExtra : 0);
                 const prevBalance = prevPaid - prevCost; // positive = overpaid (পাবে), negative = owes (বকেয়া)
-                const hasPrevMonth = !!prevMonthData?.month;
+                // A past manager never sees the previous month's figures
+                // unless that month is his own too.
+                const hasPrevMonth = !!prevMonthData?.month && (!isOnlyHistoricalManager || prevMonthData.month.manager_user_id === user?.id);
 
                 return (
                   <Card key={m.user_id} className="cursor-pointer card-hover card-shine transition-all duration-500 hover:shadow-xl hover:shadow-primary/10" onClick={() => setSelectedUserId(m.user_id)}>

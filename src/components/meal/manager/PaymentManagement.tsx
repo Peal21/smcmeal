@@ -16,7 +16,7 @@ import { CreditCard, Plus, Check, Search, Download, Edit2, X, Wallet, History, S
 import { ChevronRight } from 'lucide-react';
 import { generatePaymentExcel } from '@/lib/paymentExcelGenerator';
 import { format } from 'date-fns';
-import { getMealMonthDateRange } from '@/lib/mealMonth';
+import { getMealMonthDateRange, getMonthAccess } from '@/lib/mealMonth';
 import { sortByRoll } from '@/lib/sortMembers';
 import { getExtraMealEquivalent } from '@/lib/feastDay';
 
@@ -56,6 +56,10 @@ export default function PaymentManagement() {
   const [historyFrom, setHistoryFrom] = useState<string>('');
   const [historyTo, setHistoryTo] = useState<string>('');
   const [allPayments, setAllPayments] = useState<any[]>([]);
+
+  // Month-scoped edit: owner of the selected month edits it; the current
+  // manager on an old month is view-only.
+  const canEdit = getMonthAccess({ month: mealMonth, userId: user?.id, isAdmin, isManager, isHistoricalManager }).canEdit;
 
   const fetchAllPayments = useCallback(async () => {
     let query = supabase.from('payments').select('*').order('created_at', { ascending: false });
@@ -251,7 +255,7 @@ export default function PaymentManagement() {
   };
 
   const addPayment = async () => {
-    if (!detailMember || !newAmount || !mealMonth || !user) return;
+    if (!detailMember || !newAmount || !mealMonth || !user || !canEdit) return;
     const amt = parseFloat(newAmount);
     if (isNaN(amt) || amt === 0) { toast.error('সঠিক টাকার পরিমাণ দিন (মাইনাসও দেয়া যাবে)'); return; }
     const { error } = await supabase.from('payments').insert({
@@ -269,7 +273,7 @@ export default function PaymentManagement() {
   };
 
   const markFullyPaid = async () => {
-    if (!detailMember || !mealMonth || !user) return;
+    if (!detailMember || !mealMonth || !user || !canEdit) return;
     const remaining = detailDue - detailPaid;
     if (remaining === 0) { toast.info('ইতিমধ্যেই পরিশোধিত'); return; }
     const { error } = await supabase.from('payments').insert({
@@ -286,6 +290,7 @@ export default function PaymentManagement() {
   };
 
   const updatePayment = async (paymentId: string) => {
+    if (!canEdit) return;
     const amt = parseFloat(editAmount);
     if (isNaN(amt) || amt === 0) { toast.error('সঠিক টাকার পরিমাণ দিন (মাইনাসও দেয়া যাবে)'); return; }
     const { error } = await supabase.from('payments').update({ amount: amt, payment_method: editMethod }).eq('id', paymentId);
@@ -304,7 +309,7 @@ export default function PaymentManagement() {
   };
 
   const confirmDeletePayment = async () => {
-    if (!pendingDeletePaymentId) return;
+    if (!pendingDeletePaymentId || !canEdit) return;
     const { error } = await supabase.from('payments').delete().eq('id', pendingDeletePaymentId);
     if (error) {
       toast.error('পেমেন্ট ডিলিট করতে সমস্যা হয়েছে: ' + error.message);
@@ -317,7 +322,7 @@ export default function PaymentManagement() {
 
 
   const saveMealCountOverride = async () => {
-    if (!pendingMealSave || !mealMonth) return;
+    if (!pendingMealSave || !mealMonth || !canEdit) return;
     const { userId, newCount } = pendingMealSave;
     const { error } = await supabase.from('member_balances').upsert({
       user_id: userId,
@@ -705,7 +710,7 @@ export default function PaymentManagement() {
                         <X className="h-3 w-3 text-destructive" />
                       </Button>
                     </div>
-                  ) : (
+                  ) : canEdit ? (
                     <button
                       type="button"
                       className="text-sm font-bold inline-flex items-center gap-1 hover:text-primary transition-colors"
@@ -715,6 +720,8 @@ export default function PaymentManagement() {
                       {detailMeals}
                       <Edit2 className="h-3 w-3 opacity-60" />
                     </button>
+                  ) : (
+                    <span className="text-sm font-bold">{detailMeals}</span>
                   )}
                 </div>
                 <div className="rounded-lg border bg-card p-2 text-center">
@@ -738,7 +745,8 @@ export default function PaymentManagement() {
 
               <Separator />
 
-              {/* Add new payment */}
+              {/* Add new payment — edit-only; view-only months hide it */}
+              {canEdit && (
               <div>
                 <Label className="font-bengali text-sm font-semibold flex items-center gap-1">
                   <Plus className="h-4 w-4" /> নতুন পেমেন্ট যোগ
@@ -787,6 +795,7 @@ export default function PaymentManagement() {
                   )}
                 </Button>
               </div>
+              )}
 
 
               <Separator />
@@ -843,6 +852,7 @@ export default function PaymentManagement() {
                                 </p>
                               </div>
                             </div>
+                            {canEdit && (
                             <div className="flex items-center gap-1">
                               <Button
                                 size="sm"
@@ -861,6 +871,7 @@ export default function PaymentManagement() {
                                 <Trash2 className="h-4 w-4" />
                               </Button>
                             </div>
+                            )}
                           </>
                         )}
                       </div>

@@ -49,6 +49,45 @@ AS $$
   )
 $$;
 
+-- Month-scoped manager helpers (see migration
+-- 20261211090000_month_scoped_managers.sql for the access rules):
+-- is_manager_of_month: is this user the owner of this month?
+CREATE OR REPLACE FUNCTION public.is_manager_of_month(_user_id UUID, _month_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.meal_months
+    WHERE id = _month_id AND manager_user_id = _user_id
+  )
+$$;
+
+-- is_manager_of_meal_date: is this user the manager of the month that
+-- contains this date? Falls back to calendar month/year when a month
+-- has no custom start/end dates (same fallback the app uses).
+CREATE OR REPLACE FUNCTION public.is_manager_of_meal_date(_user_id UUID, _meal_date DATE)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.meal_months
+    WHERE manager_user_id = _user_id
+      AND (
+        (start_date IS NOT NULL AND end_date IS NOT NULL
+         AND _meal_date >= start_date AND _meal_date <= end_date)
+        OR ((start_date IS NULL OR end_date IS NULL)
+         AND month = EXTRACT(MONTH FROM _meal_date)
+         AND year = EXTRACT(YEAR FROM _meal_date))
+      )
+  )
+$$;
+
 -- Meal months
 CREATE TABLE IF NOT EXISTS public.meal_months (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -58,6 +97,7 @@ CREATE TABLE IF NOT EXISTS public.meal_months (
   meal_rate NUMERIC(8,2) DEFAULT 0,
   is_active BOOLEAN NOT NULL DEFAULT false,
   manager_user_id UUID REFERENCES auth.users(id),
+  next_manager_user_id UUID REFERENCES auth.users(id),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE(month, year)
@@ -196,6 +236,43 @@ DROP POLICY IF EXISTS "Managers can manage balances" ON public.member_balances;
 CREATE POLICY "Managers can manage balances" ON public.member_balances FOR INSERT TO authenticated WITH CHECK (public.has_role(auth.uid(), 'meal_manager') OR public.has_role(auth.uid(), 'super_admin'));
 DROP POLICY IF EXISTS "Managers can update balances" ON public.member_balances;
 CREATE POLICY "Managers can update balances" ON public.member_balances FOR UPDATE TO authenticated USING (public.has_role(auth.uid(), 'meal_manager') OR public.has_role(auth.uid(), 'super_admin'));
+
+-- Month-scoped manager policies (mirror of migration
+-- 20261211090000_month_scoped_managers.sql): a month's manager can
+-- read/write his own months' data even without the global meal_manager
+-- role; the current manager sees old months read-only in the app.
+DROP POLICY IF EXISTS "Month managers can update own months" ON public.meal_months;
+CREATE POLICY "Month managers can update own months" ON public.meal_months FOR UPDATE TO authenticated USING (manager_user_id = auth.uid()) WITH CHECK (manager_user_id = auth.uid());
+DROP POLICY IF EXISTS "Month managers can insert months" ON public.meal_months;
+CREATE POLICY "Month managers can insert months" ON public.meal_months FOR INSERT TO authenticated WITH CHECK (manager_user_id = auth.uid() OR EXISTS (SELECT 1 FROM public.meal_months WHERE is_active AND manager_user_id = auth.uid()));
+
+DROP POLICY IF EXISTS "Month managers can view payments of own months" ON public.payments;
+CREATE POLICY "Month managers can view payments of own months" ON public.payments FOR SELECT TO authenticated USING (public.is_manager_of_month(auth.uid(), month_id));
+DROP POLICY IF EXISTS "Month managers can insert payments of own months" ON public.payments;
+CREATE POLICY "Month managers can insert payments of own months" ON public.payments FOR INSERT TO authenticated WITH CHECK (public.is_manager_of_month(auth.uid(), month_id));
+DROP POLICY IF EXISTS "Month managers can update payments of own months" ON public.payments;
+CREATE POLICY "Month managers can update payments of own months" ON public.payments FOR UPDATE TO authenticated USING (public.is_manager_of_month(auth.uid(), month_id)) WITH CHECK (public.is_manager_of_month(auth.uid(), month_id));
+DROP POLICY IF EXISTS "Month managers can delete payments of own months" ON public.payments;
+CREATE POLICY "Month managers can delete payments of own months" ON public.payments FOR DELETE TO authenticated USING (public.is_manager_of_month(auth.uid(), month_id));
+
+DROP POLICY IF EXISTS "Month managers can view balances of own months" ON public.member_balances;
+CREATE POLICY "Month managers can view balances of own months" ON public.member_balances FOR SELECT TO authenticated USING (public.is_manager_of_month(auth.uid(), month_id));
+DROP POLICY IF EXISTS "Month managers can manage balances of own months" ON public.member_balances;
+CREATE POLICY "Month managers can manage balances of own months" ON public.member_balances FOR INSERT TO authenticated WITH CHECK (public.is_manager_of_month(auth.uid(), month_id));
+DROP POLICY IF EXISTS "Month managers can update balances of own months" ON public.member_balances;
+CREATE POLICY "Month managers can update balances of own months" ON public.member_balances FOR UPDATE TO authenticated USING (public.is_manager_of_month(auth.uid(), month_id)) WITH CHECK (public.is_manager_of_month(auth.uid(), month_id));
+
+DROP POLICY IF EXISTS "Month managers can insert meals of own months" ON public.daily_meals;
+CREATE POLICY "Month managers can insert meals of own months" ON public.daily_meals FOR INSERT TO authenticated WITH CHECK (public.is_manager_of_meal_date(auth.uid(), meal_date));
+DROP POLICY IF EXISTS "Month managers can update meals of own months" ON public.daily_meals;
+CREATE POLICY "Month managers can update meals of own months" ON public.daily_meals FOR UPDATE TO authenticated USING (public.is_manager_of_meal_date(auth.uid(), meal_date)) WITH CHECK (public.is_manager_of_meal_date(auth.uid(), meal_date));
+
+DROP POLICY IF EXISTS "Month managers can insert extra meals of own months" ON public.extra_meals;
+CREATE POLICY "Month managers can insert extra meals of own months" ON public.extra_meals FOR INSERT TO authenticated WITH CHECK (public.is_manager_of_meal_date(auth.uid(), meal_date));
+DROP POLICY IF EXISTS "Month managers can update extra meals of own months" ON public.extra_meals;
+CREATE POLICY "Month managers can update extra meals of own months" ON public.extra_meals FOR UPDATE TO authenticated USING (public.is_manager_of_meal_date(auth.uid(), meal_date)) WITH CHECK (public.is_manager_of_meal_date(auth.uid(), meal_date));
+DROP POLICY IF EXISTS "Month managers can delete extra meals of own months" ON public.extra_meals;
+CREATE POLICY "Month managers can delete extra meals of own months" ON public.extra_meals FOR DELETE TO authenticated USING (public.is_manager_of_meal_date(auth.uid(), meal_date));
 
 -- Auto-create profile on signup
 CREATE OR REPLACE FUNCTION public.handle_new_user()
