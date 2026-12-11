@@ -269,8 +269,8 @@ export default function StudentDashboard() {
           meal_date: mealDate,
           lunch: defaultLunch,
           dinner: defaultDinner,
-          lunch_extra_option: todayRow?.lunch_extra_option || null,
-          dinner_extra_option: todayRow?.dinner_extra_option || null,
+          lunch_extra_option: defaultLunch ? (todayRow?.lunch_extra_option || null) : null,
+          dinner_extra_option: defaultDinner ? (todayRow?.dinner_extra_option || null) : null,
           lunch_off_today_only: false,
           dinner_off_today_only: false,
         };
@@ -360,14 +360,17 @@ export default function StudentDashboard() {
       if (existing) {
         await supabase
           .from('daily_meals')
-          .update({ lunch: false, dinner: false })
+          .update({ lunch: false, dinner: false, lunch_extra_option: null, dinner_extra_option: null })
           .eq('id', existing.id);
       } else {
         await supabase
           .from('daily_meals')
-          .insert({ user_id: user.id, meal_date: dateStr, lunch: false, dinner: false });
+          .insert({ user_id: user.id, meal_date: dateStr, lunch: false, dinner: false, lunch_extra_option: null, dinner_extra_option: null });
       }
     }
+    // Meal OFF => its extra servings turn off too (whole off range).
+    await supabase.from('extra_meals').delete()
+      .eq('user_id', user.id).gte('meal_date', dates[0]).lte('meal_date', dates[dates.length - 1]);
 
     const resumeDate = new Date(end);
     resumeDate.setDate(resumeDate.getDate() + 1);
@@ -396,6 +399,14 @@ export default function StudentDashboard() {
       endDate: format(new Date(newOffEnd + 'T00:00:00'), 'dd MMM yyyy')
     });
 
+    if (user) {
+      void sendTelegramMealNotification({
+        userId: user.id,
+        roll: profile?.roll_number || '',
+        name: profile?.full_name || '',
+        message: `❌ <b>মিল বন্ধ হয়েছে (ছুটি)</b>\n📅 ${format(new Date(newOffStart + 'T00:00:00'), 'dd MMM yyyy')} — ${format(new Date(newOffEnd + 'T00:00:00'), 'dd MMM yyyy')}\n👤 <b>${escapeHtml(profile?.full_name || '')}</b> · রোল <b>${escapeHtml(profile?.roll_number || '')}</b>`,
+      });
+    }
     toast.success('ছুটি/অফ ডেট রেঞ্জ সফলভাবে যোগ হয়েছে');
     setNewOffStart('');
     setNewOffEnd('');
@@ -447,6 +458,14 @@ export default function StudentDashboard() {
       endDate: format(new Date(endDateStr + 'T00:00:00'), 'dd MMM yyyy')
     });
 
+    if (user) {
+      void sendTelegramMealNotification({
+        userId: user.id,
+        roll: profile?.roll_number || '',
+        name: profile?.full_name || '',
+        message: `✅ <b>ছুটি বাতিল — মিল আবার চালু</b>\n📅 ${format(new Date(startDateStr + 'T00:00:00'), 'dd MMM yyyy')} — ${format(new Date(endDateStr + 'T00:00:00'), 'dd MMM yyyy')}\n👤 <b>${escapeHtml(profile?.full_name || '')}</b> · রোল <b>${escapeHtml(profile?.roll_number || '')}</b>`,
+      });
+    }
     toast.success('ছুটি/অফ ডেট রেঞ্জ মুছে ফেলা হয়েছে');
     fetchOffPeriods();
     fetchTodayMeal();
@@ -641,17 +660,24 @@ export default function StudentDashboard() {
       // When turning OFF, set the flag based on user's choice.
       const flagValue = value ? false : offTodayOnly;
       const updatePayload: any = type === 'lunch'
-        ? { lunch: value, lunch_off_today_only: flagValue }
-        : { dinner: value, dinner_off_today_only: flagValue };
+        ? { lunch: value, lunch_off_today_only: flagValue, ...(value ? {} : { lunch_extra_option: null }) }
+        : { dinner: value, dinner_off_today_only: flagValue, ...(value ? {} : { dinner_extra_option: null }) };
       if (todayMeal) {
         const { error } = await supabase.from('daily_meals').update(updatePayload).eq('id', todayMeal.id);
         if (error) { console.error('Update error:', error); toast.error('আপডেট ব্যর্থ: ' + error.message); return; }
       } else {
         const insertPayload: any = type === 'lunch'
-          ? { user_id: user.id, meal_date: mealDate, lunch: value, lunch_off_today_only: flagValue }
-          : { user_id: user.id, meal_date: mealDate, dinner: value, dinner_off_today_only: flagValue };
+          ? { user_id: user.id, meal_date: mealDate, lunch: value, lunch_off_today_only: flagValue, lunch_extra_option: null }
+          : { user_id: user.id, meal_date: mealDate, dinner: value, dinner_off_today_only: flagValue, dinner_extra_option: null };
         const { error } = await supabase.from('daily_meals').insert(insertPayload);
         if (error) { console.error('Insert error:', error); toast.error('ইনসার্ট ব্যর্থ: ' + error.message); return; }
+      }
+      if (!value) {
+        // Meal OFF => its extra servings turn off too.
+        await supabase.from('extra_meals').delete()
+          .eq('user_id', user.id).eq('meal_date', mealDate).eq('meal_type', type);
+        fetchExtraMeals();
+        fetchMonthStats();
       }
       await fetchTodayMeal();
       const label = type === 'lunch' ? 'লাঞ্চ' : 'ডিনার';
@@ -726,6 +752,15 @@ export default function StudentDashboard() {
     }
     fetchTodayMeal();
     playClickSound();
+    {
+      const itemLabels = current.map(v => EXTRA_LABEL_MAP[v] || v).join(', ');
+      void sendTelegramMealNotification({
+        userId: user.id,
+        roll: profile?.roll_number || '',
+        name: profile?.full_name || '',
+        message: `🍳 <b>লাঞ্চ Extra item আপডেট হয়েছে</b>\n📅 ${format(new Date(mealDate + 'T00:00:00'), 'dd MMM yyyy')}\n👤 <b>${escapeHtml(profile?.full_name || '')}</b> · রোল <b>${escapeHtml(profile?.roll_number || '')}</b>${itemLabels ? `\n🍖 ${escapeHtml(itemLabels)}` : '\n🍖 কোনো আইটেম নেই'}`,
+      });
+    }
     notify('Extra option আপডেট হয়েছে');
   };
 
@@ -776,7 +811,7 @@ export default function StudentDashboard() {
     setEditingExtraMealId(null);
     // Pre-fill with the SAME meal type's extra options (lunch ↔ lunch, dinner ↔ dinner)
     const regularExtras = getSelectedExtras(extraMealType as 'lunch' | 'dinner');
-    setPendingExtraOption(regularExtras.length > 0 ? [...regularExtras] : []);
+    setPendingExtraOption(regularExtras.slice(0, qty));
     setShowExtraItemDialog(true);
   };
 
@@ -795,7 +830,7 @@ export default function StudentDashboard() {
       setExtraMealType(type);
       setExtraQuantity('1');
       const regularExtras = getSelectedExtras(type);
-      setPendingExtraOption(regularExtras.length > 0 ? [...regularExtras] : []);
+      setPendingExtraOption(regularExtras.slice(0, 1));
       setShowExtraItemDialog(true);
     }
   };
@@ -819,6 +854,15 @@ export default function StudentDashboard() {
 
       if (error) toast.error(error.message);
       else {
+        if (user) {
+          const label = type === 'lunch' ? 'লাঞ্চ' : 'ডিনার';
+          void sendTelegramMealNotification({
+            userId: user.id,
+            roll: profile?.roll_number || '',
+            name: profile?.full_name || '',
+            message: `✏️ <b>Extra ${label} আপডেট হয়েছে</b>\n📅 ${format(new Date(mealDate + 'T00:00:00'), 'dd MMM yyyy')}\n👤 <b>${escapeHtml(profile?.full_name || '')}</b> · রোল <b>${escapeHtml(profile?.roll_number || '')}</b>\n🍽️ পরিমাণ: <b>${existing.quantity - 1}</b>`,
+          });
+        }
         notify('অতিরিক্ত মিল কমানো হয়েছে');
         fetchExtraMeals();
         fetchMonthStats();
@@ -900,7 +944,7 @@ export default function StudentDashboard() {
         userId: user.id,
         roll: profile?.roll_number || '',
         name: profile?.full_name || '',
-        message: `✏️ <b>Extra ${extraLabel} আপডেট হয়েছে</b>\n📅 ${dateDisplay}\n👤 <b>${escapeHtml(profile?.full_name || '')}</b> · রোল <b>${escapeHtml(profile?.roll_number || '')}</b>\n🍽️ পরিমাণ: <b>${qty}</b>${isFeast ? ' · Feast Day — ১টি = ৩ মিল' : ''}`,
+        message: `✏️ <b>Extra ${extraLabel} আপডেট হয়েছে</b>\n📅 ${dateDisplay}\n👤 <b>${escapeHtml(profile?.full_name || '')}</b> · রোল <b>${escapeHtml(profile?.roll_number || '')}</b>\n🍽️ পরিমাণ: <b>${qty}</b>${isFeast ? ' · Feast Day — ১টি = ৩ মিল' : ''}\n🍖 ${escapeHtml(pendingExtraOption.map(v => EXTRA_LABEL_MAP[v] || v).join(', '))}`,
       });
       notify('আপডেট হয়েছে');
     } else {
@@ -929,7 +973,7 @@ export default function StudentDashboard() {
         userId: user.id,
         roll: profile?.roll_number || '',
         name: profile?.full_name || '',
-        message: `➕ <b>Extra ${extraLabel} যোগ হয়েছে</b>\n📅 ${dateDisplay}\n👤 <b>${escapeHtml(profile?.full_name || '')}</b> · রোল <b>${escapeHtml(profile?.roll_number || '')}</b>\n🍽️ পরিমাণ: <b>${qty}</b>${isFeast ? ' · Feast Day — ১টি = ৩ মিল' : ''}`,
+        message: `➕ <b>Extra ${extraLabel} যোগ হয়েছে</b>\n📅 ${dateDisplay}\n👤 <b>${escapeHtml(profile?.full_name || '')}</b> · রোল <b>${escapeHtml(profile?.roll_number || '')}</b>\n🍽️ পরিমাণ: <b>${qty}</b>${isFeast ? ' · Feast Day — ১টি = ৩ মিল' : ''}\n🍖 ${escapeHtml(pendingExtraOption.map(v => EXTRA_LABEL_MAP[v] || v).join(', '))}`,
       });
       notify(`${qty}টি অতিরিক্ত ${extraMealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার'} যোগ হয়েছে${isFeast ? ' (Feast Day — ১টি = ৩ মিল)' : ''}`);
       setExtraQuantity('0');

@@ -341,8 +341,8 @@ Deno.serve(async (req) => {
           meal_date: tomorrowStr,
           lunch: carriedLunch,
           dinner: carriedDinner,
-          lunch_extra_option: todayMeal?.lunch_extra_option || null,
-          dinner_extra_option: todayMeal?.dinner_extra_option || null,
+          lunch_extra_option: carriedLunch ? (todayMeal?.lunch_extra_option || null) : null,
+          dinner_extra_option: carriedDinner ? (todayMeal?.dinner_extra_option || null) : null,
           lunch_off_today_only: false,
           dinner_off_today_only: false,
         };

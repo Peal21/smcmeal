@@ -19,6 +19,7 @@ import AdminDeleteConfirm from './AdminDeleteConfirm';
 import { sortByRoll } from '@/lib/sortMembers';
 import { getExtraMealEquivalent, isDefaultFeastDay } from '@/lib/feastDay';
 import { Checkbox } from '@/components/ui/checkbox';
+import { sendTelegramMealNotification, escapeHtml } from '@/lib/notify';
 
 const MONTH_QUERY_LIMIT = 10000;
 
@@ -120,6 +121,18 @@ export default function ExtraMealManager() {
     });
   };
 
+  // Telegram DM to the affected student (fire-and-forget, same path as
+  // the student/manager meal toggles).
+  const notifyStudentTelegram = (userId: string, message: string) => {
+    const member = members.find(m => m.user_id === userId);
+    void sendTelegramMealNotification({
+      userId,
+      roll: member?.roll_number || '',
+      name: member?.full_name || '',
+      message,
+    });
+  };
+
   const addExtraMeal = async () => {
     if (!selectedMember || !user) return;
     const qty = parseFloat(quantity) || 0;
@@ -145,6 +158,9 @@ export default function ExtraMealManager() {
 
     if (error) toast.error(error.message);
     else {
+      const label = mealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার';
+      const itemLabels = addExtraOptions.map(v => EXTRA_LABEL_MAP[v] || v).join(', ');
+      notifyStudentTelegram(selectedMember, `➕ <b>Extra ${label} যোগ হয়েছে</b> <i>(ম্যানেজার আপডেট করেছেন)</i>\n📅 ${format(selectedDate, 'dd MMM yyyy')}\n🍽️ পরিমাণ: <b>${qty}</b>${feast ? ' · Feast Day — ১টি = ৩ মিল' : ''}${itemLabels ? `\n🍖 ${escapeHtml(itemLabels)}` : ''}`);
       toast.success(`Extra মিল যোগ হয়েছে${feast ? ' (Feast Day — ১ মিল = ৩ মিল)' : ''}`);
       setQuantity('0');
       setSelectedMember('');
@@ -154,9 +170,16 @@ export default function ExtraMealManager() {
   };
 
   const deleteExtra = async (id: string) => {
+    const row = extras.find(e => e.id === id);
     const { error } = await supabase.from('extra_meals').delete().eq('id', id);
     if (error) toast.error(error.message);
-    else { toast.success('মুছে ফেলা হয়েছে'); fetchData(); }
+    else {
+      if (row) {
+        const label = row.meal_type === 'lunch' ? 'লাঞ্চ' : 'ডিনার';
+        notifyStudentTelegram(row.user_id, `🗑️ <b>Extra ${label} বাতিল হয়েছে</b> <i>(ম্যানেজার আপডেট করেছেন)</i>\n📅 ${format(new Date(row.meal_date + 'T00:00:00'), 'dd MMM yyyy')}`);
+      }
+      toast.success('মুছে ফেলা হয়েছে'); fetchData();
+    }
   };
 
   const startEditing = (e: any) => {
@@ -214,7 +237,15 @@ export default function ExtraMealManager() {
       extra_option: editState.extraOptions.join(',') || null,
     } as any).eq('id', id);
     if (error) toast.error(error.message);
-    else { toast.success('আপডেট হয়েছে'); setEditingId(null); fetchData(); }
+    else {
+      const row = extras.find(e => e.id === id);
+      if (row) {
+        const label = editState.mealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার';
+        const itemLabels = editState.extraOptions.map(v => EXTRA_LABEL_MAP[v] || v).join(', ');
+        notifyStudentTelegram(row.user_id, `✏️ <b>Extra ${label} আপডেট হয়েছে</b> <i>(ম্যানেজার আপডেট করেছেন)</i>\n📅 ${format(editState.mealDate, 'dd MMM yyyy')}\n🍽️ পরিমাণ: <b>${qty}</b>${itemLabels ? `\n🍖 ${escapeHtml(itemLabels)}` : ''}`);
+      }
+      toast.success('আপডেট হয়েছে'); setEditingId(null); fetchData();
+    }
   };
 
   return (

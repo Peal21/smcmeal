@@ -95,6 +95,8 @@ Deno.serve(async (req) => {
 
   const rowsToInsert: any[] = [];
   const rowsToUpdate: { id: string; data: any }[] = [];
+  const lunchOffUserIds: string[] = [];
+  const dinnerOffUserIds: string[] = [];
   let skippedCount = 0;
 
   for (const u of activeUsers) {
@@ -130,12 +132,16 @@ Deno.serve(async (req) => {
     const carriedData = {
       lunch: carriedLunch,
       dinner: carriedDinner,
-      lunch_extra_option: sourceMeal?.lunch_extra_option || null,
-      dinner_extra_option: sourceMeal?.dinner_extra_option || null,
+      // Meal carried OFF => its extra option does not carry either.
+      lunch_extra_option: carriedLunch ? (sourceMeal?.lunch_extra_option || null) : null,
+      dinner_extra_option: carriedDinner ? (sourceMeal?.dinner_extra_option || null) : null,
       // Always reset off_today_only flags for the new day
       lunch_off_today_only: false,
       dinner_off_today_only: false,
     };
+
+    if (!carriedLunch) lunchOffUserIds.push(u.user_id);
+    if (!carriedDinner) dinnerOffUserIds.push(u.user_id);
 
     const existingTarget = existingTargetMap.get(u.user_id);
 
@@ -162,6 +168,16 @@ Deno.serve(async (req) => {
   for (const row of rowsToUpdate) {
     const { error } = await supabase.from("daily_meals").update(row.data).eq("id", row.id);
     if (!error) updatedCount++;
+  }
+
+  // Meal OFF on the target date => its extra servings turn off too.
+  if (lunchOffUserIds.length > 0) {
+    await supabase.from("extra_meals").delete()
+      .eq("meal_date", targetDate).eq("meal_type", "lunch").in("user_id", lunchOffUserIds);
+  }
+  if (dinnerOffUserIds.length > 0) {
+    await supabase.from("extra_meals").delete()
+      .eq("meal_date", targetDate).eq("meal_type", "dinner").in("user_id", dinnerOffUserIds);
   }
 
   // Auto-delete expired special day items (past dates)
