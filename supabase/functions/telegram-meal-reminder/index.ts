@@ -38,6 +38,53 @@ function escapeHtml(value: string | null | undefined): string {
     .replace(/>/g, '&gt;');
 }
 
+// ---- Boxed messages (phone-friendly) -------------------------------------
+// Telegram renders normal message text in a PROPORTIONAL font, so bare
+// box-drawing characters (│ ═ ╔) never line up on phones. Telegram's
+// <pre> tag renders in a MONOSPACE font, where the borders align exactly —
+// so every box below is wrapped in <pre>. No HTML tags are allowed inside
+// <pre>, so box lines are plain text (dynamic values escaped first).
+// visualWidth counts display cells: combining marks (Bengali vowel signs,
+// VS16) take no cell, emoji take two cells.
+function visualWidth(s: string): number {
+  let w = 0;
+  for (const ch of s) {
+    const cp = ch.codePointAt(0) ?? 0;
+    if (/\p{M}/u.test(ch)) continue;
+    if (/\p{Extended_Pictographic}/u.test(ch) || cp > 0xffff) w += 2;
+    else w += 1;
+  }
+  return w;
+}
+
+// Cut a line to max cells (with …) so a box never gets wider than a phone.
+function truncateCells(s: string, max: number): string {
+  if (visualWidth(s) <= max) return s;
+  let out = '';
+  let w = 0;
+  for (const ch of s) {
+    const cw = /\p{M}/u.test(ch)
+      ? 0
+      : (/\p{Extended_Pictographic}/u.test(ch) || (ch.codePointAt(0) ?? 0) > 0xffff ? 2 : 1);
+    if (w + cw > max - 1) break;
+    out += ch;
+    w += cw;
+  }
+  return out + '…';
+}
+
+// Build a ╔═╗ box around plain-text lines, sized to the longest line.
+function tgBox(lines: string[], maxWidth = 38): string {
+  const clean = lines.map((l) => truncateCells(l, maxWidth));
+  const width = Math.max(0, ...clean.map(visualWidth));
+  const top = '╔' + '═'.repeat(width + 2) + '╗';
+  const mid = clean
+    .map((l) => '║ ' + l + ' '.repeat(width - visualWidth(l)) + ' ║')
+    .join('\n');
+  const bottom = '╚' + '═'.repeat(width + 2) + '╝';
+  return `<pre>${top}\n${mid}\n${bottom}</pre>`;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -361,24 +408,29 @@ Deno.serve(async (req) => {
     const remainingMinutes = Math.max(0, (22 * 60) - (hours * 60 + minutes));
 
     let message = '';
-    message += `🍽️ <b>মিল রিপোর্ট</b>\n`;
-    message += `📅 <b>${getFormattedDate(tomorrow)}</b>\n`;
-    message += `🕐 রিপোর্ট ${timeStr} · ⏳ কাটঅফের বাকি <b>${remainingMinutes} মিনিট</b>\n`;
-    message += `━━━━━━━━━━━━━━━━━━━━\n\n`;
+    // Header box (monospace <pre> so the borders line up on phones)
+    message += tgBox([
+      '🍽️ মিল রিপোর্ট',
+      `📅 ${getFormattedDate(tomorrow)}`,
+      `🕐 রিপোর্ট ${timeStr} · ⏳ বাকি ${remainingMinutes} মিনিট`,
+    ]);
+    message += '\n\n';
 
-    // ── Summary Stats ──
-    message += `📊 <b>সারসংক্ষেপ</b>\n`;
-    message += `🟢 আপডেট দিয়েছে: <b>${updatedCount}/${profiles.length} জন</b>\n`;
+    // ── Summary Stats box ──
+    const statLines = [`🟢 আপডেট দিয়েছে: ${updatedCount}/${profiles.length} জন`];
     if (notUpdatedCount > 0) {
-      message += `🔴 বাকি আছে: <b>${notUpdatedCount} জন</b>\n`;
+      statLines.push(`🔴 বাকি আছে: ${notUpdatedCount} জন`);
     }
-    message += `☀️ মোট লাঞ্চ: <b>${totalLunch} টি</b>\n`;
-    message += `🌙 মোট ডিনার: <b>${totalDinner} টি</b>\n`;
-    message += `📈 সর্বমোট: <b>${totalLunch + totalDinner} টি মিল</b>\n`;
-
+    statLines.push('');
+    statLines.push(`☀️ মোট লাঞ্চ: ${totalLunch} টি`);
+    statLines.push(`🌙 মোট ডিনার: ${totalDinner} টি`);
+    statLines.push(`📈 সর্বমোট: ${totalLunch + totalDinner} টি মিল`);
     if (totalExtraLunch > 0 || totalExtraDinner > 0) {
-      message += `🧾 অতিরিক্ত — লাঞ্চ: <b>${totalExtraLunch}</b> · ডিনার: <b>${totalExtraDinner}</b>\n`;
+      statLines.push(`🧾 অতিরিক্ত — লাঞ্চ: ${totalExtraLunch} · ডিনার: ${totalExtraDinner}`);
     }
+    message += `📊 <b>সারসংক্ষেপ</b>\n`;
+    message += tgBox(statLines);
+    message += '\n';
 
     // ── Extra Options Summary ──
     const EXTRA_SUMMARY_ORDER = [
@@ -389,18 +441,19 @@ Deno.serve(async (req) => {
       'egg_fry', 'egg_poach',
     ];
 
-    let extraLines = '';
+    const extraItems: string[] = [];
     EXTRA_SUMMARY_ORDER.forEach((key) => {
       const count = extraCounts[key] || 0;
       if (count > 0) {
         const label = EXTRA_LABEL_MAP[key];
-        extraLines += `   • ${label}: <b>${count} জন</b>\n`;
+        extraItems.push(`${label}: ${count} জন`);
       }
     });
 
-    if (extraLines) {
+    if (extraItems.length > 0) {
       message += `\n🍳 <b>অতিরিক্ত অপশন</b>\n`;
-      message += extraLines;
+      message += tgBox(extraItems);
+      message += `\n`;
     }
 
     // Build the grouped member list section
