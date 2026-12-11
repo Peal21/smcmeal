@@ -89,7 +89,7 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
   const fetchDateMeals = async () => {
     const [{ data: meals }, { data: profs }, { data: extras }] = await Promise.all([
       supabase.from('daily_meals').select('*').eq('meal_date', selectedDate),
-      supabase.from('profiles').select('user_id, full_name, year, roll_number').eq('is_active', true).order('full_name'),
+      supabase.from('profiles').select('user_id, full_name, year, roll_number, phone').eq('is_active', true).order('full_name'),
       supabase.from('extra_meals').select('*').eq('meal_date', selectedDate),
     ]);
     setDateMeals(meals || []);
@@ -148,6 +148,23 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
         ? { user_id: userId, meal_date: mealDate, lunch: value }
         : { user_id: userId, meal_date: mealDate, dinner: value };
       await supabase.from('daily_meals').insert(insertPayload);
+    }
+    // WhatsApp auto-message to the student (fire-and-forget — never blocks
+    // the toast or the refetch below). Skipped silently when the student
+    // has no phone saved, or when WhatsApp is not configured server-side
+    // (the edge function then returns { skipped: true }).
+    const studentProfile = profiles.find(p => p.user_id === userId);
+    if (studentProfile?.phone) {
+      const dateLabel = format(new Date(mealDate + 'T00:00:00'), 'dd MMMM yyyy');
+      void supabase.functions.invoke('send-whatsapp-message', {
+        body: {
+          phone: studentProfile.phone,
+          mealType: type,
+          action: value ? 'ON' : 'OFF',
+          mealDate: dateLabel,
+          name: studentProfile.full_name,
+        },
+      }).catch(() => { /* best-effort only — meal update already succeeded */ });
     }
     toast.success('মিল আপডেট হয়েছে');
     fetchDateMeals();
@@ -330,7 +347,11 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
             <Input placeholder="নাম খুঁজুন..." value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pl-9 min-h-[44px]" />
           </div>
 
-          <div className="rounded-lg border overflow-auto max-h-[500px]">
+          {/* Phone: no inner vertical scroll box — the page itself scrolls
+              (one smooth scroll, no fight with the page). The box only
+              scrolls sideways for the wide table. Desktop keeps the
+              capped inner scroll so the long member list stays compact. */}
+          <div className="smooth-scroll-box rounded-lg border overflow-x-auto sm:overflow-auto sm:max-h-[500px]">
             <Table className="min-w-[640px]">
               <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-white dark:[&_th]:bg-slate-900">
                 <TableRow>
@@ -358,7 +379,7 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
                   const dinnerOptionLabels = parseOptionLabels(meal?.dinner_extra_option);
 
                   return (
-                    <TableRow key={p.user_id} className="transition-all duration-300 hover:bg-primary/5 animate-fade-in" style={{ animationDelay: `${filteredProfiles.indexOf(p) * 0.02}s` }}>
+                    <TableRow key={p.user_id} className="h-14 transition-all duration-300 hover:bg-primary/5 animate-fade-in" style={{ animationDelay: `${filteredProfiles.indexOf(p) * 0.02}s` }}>
                       <TableCell className="font-bengali text-sm">
                         <div className="space-y-1">
                           <p>{p.full_name}</p>
@@ -407,7 +428,17 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
 
                       <TableCell className="text-center">
                         {canEdit ? (
-                          <Switch checked={meal?.lunch || false} onCheckedChange={v => managerToggleMeal(p.user_id, selectedDate, 'lunch', v)} />
+                          <div className="flex flex-col items-center gap-1 py-1">
+                            <Switch
+                              checked={meal?.lunch || false}
+                              onCheckedChange={v => managerToggleMeal(p.user_id, selectedDate, 'lunch', v)}
+                              className="scale-125 touch-manipulation"
+                              aria-label={`লাঞ্চ ${meal?.lunch ? 'বন্ধ করুন' : 'চালু করুন'}`}
+                            />
+                            <span className={`text-[10px] leading-none font-bengali font-semibold ${meal?.lunch ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}>
+                              {meal?.lunch ? 'চালু' : 'বন্ধ'}
+                            </span>
+                          </div>
                         ) : (
                           <span className="inline-flex min-w-6 items-center justify-center rounded-full border border-border px-2 py-0.5 text-xs text-foreground">
                             {meal?.lunch ? 'L' : '—'}
@@ -417,7 +448,17 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
 
                       <TableCell className="text-center">
                         {canEdit ? (
-                          <Switch checked={meal?.dinner || false} onCheckedChange={v => managerToggleMeal(p.user_id, selectedDate, 'dinner', v)} />
+                          <div className="flex flex-col items-center gap-1 py-1">
+                            <Switch
+                              checked={meal?.dinner || false}
+                              onCheckedChange={v => managerToggleMeal(p.user_id, selectedDate, 'dinner', v)}
+                              className="scale-125 touch-manipulation"
+                              aria-label={`ডিনার ${meal?.dinner ? 'বন্ধ করুন' : 'চালু করুন'}`}
+                            />
+                            <span className={`text-[10px] leading-none font-bengali font-semibold ${meal?.dinner ? 'text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground'}`}>
+                              {meal?.dinner ? 'চালু' : 'বন্ধ'}
+                            </span>
+                          </div>
                         ) : (
                           <span className="inline-flex min-w-6 items-center justify-center rounded-full border border-border px-2 py-0.5 text-xs text-foreground">
                             {meal?.dinner ? 'D' : '—'}
@@ -430,16 +471,16 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
                           <div className="flex items-center justify-center gap-1">
                             {lunchExtras.length > 0 ? (
                               <>
-                                <Button size="icon" variant="ghost" className="h-9 w-9 sm:h-6 sm:w-6" onClick={() => updateExtraQuantity(lunchExtras[0].id, lunchExtras[0].quantity - 1)}>
+                                <Button size="icon" variant="ghost" className="h-11 w-11 sm:h-7 sm:w-7" onClick={() => updateExtraQuantity(lunchExtras[0].id, lunchExtras[0].quantity - 1)}>
                                   <Minus className="h-3 w-3" />
                                 </Button>
                                 <span className="text-sm font-medium w-5 text-center">{extraLunchQty}</span>
-                                <Button size="icon" variant="ghost" className="h-9 w-9 sm:h-6 sm:w-6" onClick={() => updateExtraQuantity(lunchExtras[0].id, lunchExtras[0].quantity + 1)}>
+                                <Button size="icon" variant="ghost" className="h-11 w-11 sm:h-7 sm:w-7" onClick={() => updateExtraQuantity(lunchExtras[0].id, lunchExtras[0].quantity + 1)}>
                                   <Plus className="h-3 w-3" />
                                 </Button>
                               </>
                             ) : (
-                              <Button size="icon" variant="ghost" className="h-9 w-9 sm:h-6 sm:w-6" onClick={() => addExtraMeal(p.user_id, 'lunch')}>
+                              <Button size="icon" variant="ghost" className="h-11 w-11 sm:h-7 sm:w-7" onClick={() => addExtraMeal(p.user_id, 'lunch')}>
                                 <Plus className="h-3 w-3 text-muted-foreground" />
                               </Button>
                             )}
@@ -454,16 +495,16 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
                           <div className="flex items-center justify-center gap-1">
                             {dinnerExtras.length > 0 ? (
                               <>
-                                <Button size="icon" variant="ghost" className="h-9 w-9 sm:h-6 sm:w-6" onClick={() => updateExtraQuantity(dinnerExtras[0].id, dinnerExtras[0].quantity - 1)}>
+                                <Button size="icon" variant="ghost" className="h-11 w-11 sm:h-7 sm:w-7" onClick={() => updateExtraQuantity(dinnerExtras[0].id, dinnerExtras[0].quantity - 1)}>
                                   <Minus className="h-3 w-3" />
                                 </Button>
                                 <span className="text-sm font-medium w-5 text-center">{extraDinnerQty}</span>
-                                <Button size="icon" variant="ghost" className="h-9 w-9 sm:h-6 sm:w-6" onClick={() => updateExtraQuantity(dinnerExtras[0].id, dinnerExtras[0].quantity + 1)}>
+                                <Button size="icon" variant="ghost" className="h-11 w-11 sm:h-7 sm:w-7" onClick={() => updateExtraQuantity(dinnerExtras[0].id, dinnerExtras[0].quantity + 1)}>
                                   <Plus className="h-3 w-3" />
                                 </Button>
                               </>
                             ) : (
-                              <Button size="icon" variant="ghost" className="h-9 w-9 sm:h-6 sm:w-6" onClick={() => addExtraMeal(p.user_id, 'dinner')}>
+                              <Button size="icon" variant="ghost" className="h-11 w-11 sm:h-7 sm:w-7" onClick={() => addExtraMeal(p.user_id, 'dinner')}>
                                 <Plus className="h-3 w-3 text-muted-foreground" />
                               </Button>
                             )}

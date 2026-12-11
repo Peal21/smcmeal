@@ -1,5 +1,6 @@
 import { useLocation } from "react-router-dom";
 import { useEffect, useMemo } from "react";
+import CampusBackdrop from "@/components/meal/CampusBackdrop";
 
 function NotFoundParticles() {
   const particles = useMemo(() =>
@@ -34,6 +35,7 @@ const NotFound = () => {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background relative overflow-hidden">
+      <CampusBackdrop />
       <div className="fixed inset-0 aurora-bg pointer-events-none z-0" />
       <div className="fixed inset-0 cyber-grid pointer-events-none z-0" />
       <div className="fixed inset-0 bg-mesh pointer-events-none z-0" />

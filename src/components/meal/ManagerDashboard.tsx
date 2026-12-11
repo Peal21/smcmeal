@@ -14,12 +14,7 @@ import FeastDayManager from './manager/FeastDayManager';
 import { LayoutDashboard, Users, CreditCard, Settings, FileSpreadsheet, Plus, Calculator, RefreshCw, Star, Flame, Utensils, CalendarDays } from 'lucide-react';
 import { playClickSound } from '@/lib/sounds';
 import { format, addDays } from 'date-fns';
-
-// Campus photos for the admin hero crossfade (25s cycle, reuses the
-// .smc-slide-1..5 keyframes from index.css). smc_main / smc_evening /
-// smc_dining are byte-identical copies of smc_1 / smc_2 / smc_3, so the
-// five distinct gallery photos are used here.
-const HERO_PHOTOS = ['/smc_1.jpg', '/smc_2.jpg', '/smc_3.jpg', '/smc_4.jpg', '/smc_5.jpg'];
+import { CAMPUS_PHOTOS } from './CampusBackdrop';
 
 import { useAuth } from '@/hooks/useAuth';
 
@@ -55,21 +50,11 @@ export default function ManagerDashboard() {
 
   return (
     <div className="relative space-y-6">
-      {/* Faint campus backdrop — dining hall photo at very low opacity,
-          blurred, behind the solid content cards. Readability first. */}
-      <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-3xl" aria-hidden="true">
-        <img
-          src="/dining.png"
-          alt=""
-          className="h-full w-full object-cover opacity-[0.05] dark:opacity-[0.07] blur-[2px]"
-        />
-      </div>
-
       {/* ── Dynamic admin hero: campus photo crossfade + dark overlay ── */}
       <section className="relative overflow-hidden rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
         {/* Crossfading campus photos (25s cycle) with slow ken-burns zoom */}
         <div className="absolute inset-0 hero-kenburns" aria-hidden="true">
-          {HERO_PHOTOS.map((src, i) => (
+          {CAMPUS_PHOTOS.map((src, i) => (
             <div
               key={src}
               className={`absolute inset-0 bg-cover bg-center smc-slide-${i + 1}`}
@@ -77,8 +62,8 @@ export default function ManagerDashboard() {
             />
           ))}
         </div>
-        {/* Dark gradient overlay so the text stays readable in both themes */}
-        <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/65 to-slate-950/35" aria-hidden="true" />
+        {/* Dark emerald-tinted gradient overlay so the text stays readable in both themes */}
+        <div className="absolute inset-0 bg-gradient-to-r from-emerald-950/85 via-slate-950/65 to-teal-950/40" aria-hidden="true" />
 
         <div className="relative p-5 sm:p-6 text-white">
           <p className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-emerald-300 font-bengali">

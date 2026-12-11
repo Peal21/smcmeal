@@ -908,3 +908,19 @@ input:focus, select:focus, textarea:focus {
   from { transform: scale(1) translate(0, 0); }
   to   { transform: scale(1.12) translate(-1.5%, -1%); }
 }
+
+/* The class was missing — only the keyframes existed, so the admin hero
+   (and now CampusBackdrop) never actually panned/zoomed. */
+.hero-kenburns {
+  animation: hero-kenburns 26s ease-in-out infinite alternate;
+}
+
+/* ===== SMOOTH MOMENTUM SCROLL BOX (admin member table, phones) =====
+   -webkit-overflow-scrolling gives iOS its native momentum scroll;
+   overscroll-behavior: contain stops the inner box yanking the page
+   when it hits its edge; scroll-behavior: smooth for anchor jumps. */
+.smooth-scroll-box {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
+}
