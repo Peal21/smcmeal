@@ -48,3 +48,15 @@ export async function sendTelegramMealNotification(params: {
     console.warn('[TelegramNotify] Failed to send notification:', err);
   }
 }
+
+/**
+ * Escape text before embedding it in a Telegram HTML message.
+ * Telegram rejects the whole message if a stray <, > or & breaks the markup,
+ * so every user-supplied name/roll goes through this first.
+ */
+export function escapeHtml(value: string | null | undefined): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}

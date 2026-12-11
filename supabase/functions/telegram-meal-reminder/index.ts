@@ -28,6 +28,16 @@ function getFormattedDate(date: Date): string {
   return `${day}-${month}-${year} (${dayName})`;
 }
 
+// Escape user-supplied text before putting it inside a Telegram HTML message.
+// Telegram rejects the whole message if a stray <, > or & breaks the markup,
+// so every name goes through this first.
+function escapeHtml(value: string | null | undefined): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -308,12 +318,12 @@ Deno.serve(async (req) => {
           const label = EXTRA_LABEL_MAP[key] || key;
           return count > 1 ? `${count}×${label}` : label;
         });
-        const allExtra = [...countedLabels, ...specialLabels];
+        const allExtra = [...countedLabels, ...specialLabels.map(escapeHtml)];
         const extraText = allExtra.length > 0 ? ` (🍖 ${allExtra.join(' · ')})` : '';
 
         // Build member line in table format
         yearLines.push(
-          `  • [${rollLabel}] <b>${shortName}</b> ➔ L: ${lunchStr} · D: ${dinnerStr}${extraText}`
+          `  • [${rollLabel}] <b>${escapeHtml(shortName)}</b> — ☀️ ${lunchStr} · 🌙 ${dinnerStr}${extraText}`
         );
       } else {
         notUpdatedCount++;
@@ -337,7 +347,7 @@ Deno.serve(async (req) => {
         }
 
         yearLines.push(
-          `  • [${rollLabel}] 🔴 <b>${shortName}</b> ➔ আপডেট দেয়নি${extraInfo}`
+          `  • [${rollLabel}] 🔴 <b>${escapeHtml(shortName)}</b> — আপডেট দেয়নি${extraInfo}`
         );
       }
       groupedLines.set(userYear, yearLines);
@@ -351,31 +361,24 @@ Deno.serve(async (req) => {
     const remainingMinutes = Math.max(0, (22 * 60) - (hours * 60 + minutes));
 
     let message = '';
-    message += `╔══════════════════════════╗\n`;
-    message += `   🍽️ <b>মিল রিপোর্ট</b>\n`;
-    message += `╚══════════════════════════╝\n\n`;
-
+    message += `🍽️ <b>মিল রিপোর্ট</b>\n`;
     message += `📅 <b>${getFormattedDate(tomorrow)}</b>\n`;
-    message += `🕐 রিপোর্ট: ${timeStr} | ⏳ বাকি: ${remainingMinutes} মিনিট\n`;
-    message += `─────────────────────\n\n`;
+    message += `🕐 রিপোর্ট ${timeStr} · ⏳ কাটঅফের বাকি <b>${remainingMinutes} মিনিট</b>\n`;
+    message += `━━━━━━━━━━━━━━━━━━━━\n\n`;
 
     // ── Summary Stats ──
-    message += `📊 <b>সারসংক্ষেপ:</b>\n`;
-    message += `┌─────────────────────┐\n`;
-    message += `│ 🟢 আপডেট দিয়েছে: <b>${updatedCount}/${profiles.length} জন</b>\n`;
+    message += `📊 <b>সারসংক্ষেপ</b>\n`;
+    message += `🟢 আপডেট দিয়েছে: <b>${updatedCount}/${profiles.length} জন</b>\n`;
     if (notUpdatedCount > 0) {
-      message += `│ 🔴 বাকি আছে: <b>${notUpdatedCount} জন</b>\n`;
+      message += `🔴 বাকি আছে: <b>${notUpdatedCount} জন</b>\n`;
     }
-    message += `│\n`;
-    message += `│ ☀️ মোট লাঞ্চ: <b>${totalLunch} টি</b>\n`;
-    message += `│ 🌙 মোট ডিনার: <b>${totalDinner} টি</b>\n`;
-    message += `│ 📈 সর্বমোট: <b>${totalLunch + totalDinner} টি মিল</b>\n`;
+    message += `☀️ মোট লাঞ্চ: <b>${totalLunch} টি</b>\n`;
+    message += `🌙 মোট ডিনার: <b>${totalDinner} টি</b>\n`;
+    message += `📈 সর্বমোট: <b>${totalLunch + totalDinner} টি মিল</b>\n`;
 
     if (totalExtraLunch > 0 || totalExtraDinner > 0) {
-      message += `│\n`;
-      message += `│ 🧾 অতিরিক্ত লাঞ্চ: <b>${totalExtraLunch}</b> | ডিনার: <b>${totalExtraDinner}</b>\n`;
+      message += `🧾 অতিরিক্ত — লাঞ্চ: <b>${totalExtraLunch}</b> · ডিনার: <b>${totalExtraDinner}</b>\n`;
     }
-    message += `└─────────────────────┘\n`;
 
     // ── Extra Options Summary ──
     const EXTRA_SUMMARY_ORDER = [
@@ -391,12 +394,12 @@ Deno.serve(async (req) => {
       const count = extraCounts[key] || 0;
       if (count > 0) {
         const label = EXTRA_LABEL_MAP[key];
-        extraLines += `   🥩 ${label}: <b>${count} জন</b>\n`;
+        extraLines += `   • ${label}: <b>${count} জন</b>\n`;
       }
     });
 
     if (extraLines) {
-      message += `\n🍳 <b>অতিরিক্ত অপশন সমূহের যোগফল:</b>\n`;
+      message += `\n🍳 <b>অতিরিক্ত অপশন</b>\n`;
       message += extraLines;
     }
 
@@ -411,18 +414,18 @@ Deno.serve(async (req) => {
     });
 
     message += `\n━━━━━━━━━━━━━━━━━━━━\n`;
-    message += `<b>👤 সদস্য তালিকা (ব্যাচ অনুযায়ী):</b>\n`;
-    message += `━━━━━━━━━━━━━━━━━━━━\n`;
+    message += `👥 <b>সদস্য তালিকা</b> <i>(ব্যাচ অনুযায়ী)</i>\n`;
     message += memberListMessage;
 
     if (warnings.length > 0) {
-      message += `\n🚨 <b>সতর্কতা! আজ OFF ছিল কিন্তু আগামীকালের আপডেট দেয়নি:</b>\n`;
-      warnings.forEach((name) => { message += `⚠️ ${name}\n`; });
+      message += `\n🚨 <b>সতর্কতা</b>\n`;
+      message += `আজ OFF ছিল কিন্তু আগামীকালের আপডেট দেয়নি:\n`;
+      warnings.forEach((name) => { message += `⚠️ ${escapeHtml(name)}\n`; });
     }
 
     message += `\n━━━━━━━━━━━━━━━━━━━━\n`;
     if (notUpdatedCount > 0) {
-      message += `⚠️ <i>মিল আপডেট দিন! রাত ১০টার পর বন্ধ হয়ে যাবে।</i>`;
+      message += `⚠️ <i>মিল আপডেট দিন — রাত ১০টার পর বন্ধ হয়ে যাবে।</i>`;
     } else {
       message += `🎉 <i>সবাই সফলভাবে মিল আপডেট সম্পন্ন করেছেন!</i>`;
     }

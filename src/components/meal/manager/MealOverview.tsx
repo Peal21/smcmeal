@@ -353,7 +353,9 @@ export default function MealOverview({ onStatsChange }: { onStatsChange?: (stats
               capped inner scroll so the long member list stays compact. */}
           <div className="smooth-scroll-box rounded-lg border overflow-x-auto sm:overflow-auto sm:max-h-[500px]">
             <Table className="min-w-[640px]">
-              <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-white dark:[&_th]:bg-slate-900">
+              {/* Sticky header is desktop-only: on phones the header scrolls
+                  away with the table, so it can never trap a touch scroll. */}
+              <TableHeader className="sm:[&_th]:sticky sm:[&_th]:top-0 [&_th]:z-10 [&_th]:bg-white dark:[&_th]:bg-slate-900">
                 <TableRow>
                   <TableHead className="font-bengali">নাম</TableHead>
                   <TableHead className="font-bengali text-center">Batch</TableHead>

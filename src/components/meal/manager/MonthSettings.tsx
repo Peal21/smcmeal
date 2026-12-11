@@ -427,7 +427,7 @@ export default function MonthSettings() {
         body: { 
           action: 'send_test', 
           chat_id: telegramChatId, 
-          text: '🤖 <b>Satkhira Meal Mate</b>: Telegram Bot সফলভাবে টেস্ট সম্পন্ন হয়েছে!\nএখন গ্রুপে <code>roll 25 L on D off extra goru</code> লিখে মেসেজ দিন।' 
+          text: '🤖 <b>Satkhira Meal Mate</b>\n━━━━━━━━━━━━━━━━━━━━\n✅ <b>Telegram Bot টেস্ট সফল হয়েছে!</b>\n\nএখন গ্রুপে লিখে দেখুন:\n<code>roll 25 L on D off extra goru</code>' 
         }
       });
       if (error) throw error;
