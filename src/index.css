@@ -326,11 +326,13 @@
    emerald → teal → sky.
    ============================================================ */
 
-/* --- Aurora blobs: slow drifting emerald/teal/sky glow --- */
+/* --- Aurora blobs: slow drifting blue/sky glow. Blur tightened
+     (70→56px) and saturation raised so each blob reads as a distinct
+     coloured glow instead of a uniform haze (QA fix). --- */
 .aurora-blob {
   position: absolute;
   border-radius: 9999px;
-  filter: blur(70px);
+  filter: blur(56px) saturate(1.5);
   will-change: transform;
   pointer-events: none;
 }
@@ -426,12 +428,9 @@
   animation: pulse-soft 1.8s ease-in-out infinite;
 }
 
-/* --- Edge fade mask for the horizontally scrolling tab strip:
-     signals that more tabs live off-screen left/right. --- */
-.edge-fade-x {
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
-  mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
-}
+/* --- Tab-strip scroll hint lives in ManagerDashboard (dynamic
+     56px edge mask + gradient + chevron buttons). The old static
+     24px .edge-fade-x mask was near-invisible in QA and is gone. --- */
 
 /* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
@@ -453,19 +452,26 @@
    prefers-reduced-motion (see the block at the end of this file).
    ============================================================ */
 
-/* --- RGB-shifting aurora blob: a multi-hue gradient that slowly
-     cycles its colours (hue-rotate) and drifts its position. --- */
-@keyframes rgb-shift {
-  0% { filter: blur(70px) hue-rotate(0deg); background-position: 0% 50%; }
-  50% { filter: blur(70px) hue-rotate(180deg); background-position: 100% 50%; }
-  100% { filter: blur(70px) hue-rotate(360deg); background-position: 0% 50%; }
+/* --- RGB-shifting aurora blob: two saturated multi-hue gradients
+     crossfading (opacity only — cheaper on low-end phones than the
+     old animated hue-rotate filter over a large blurred element),
+     plus the slow drift. --- */
+@keyframes rgb-crossfade {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .aurora-rgb {
-  background-image: linear-gradient(135deg, #3b82f6, #22d3ee, #a78bfa, #f472b6, #3b82f6);
-  background-size: 300% 300%;
-  /* Colour cycle + slow drift together (single `animation` property
-     so it does not clobber the aurora-drift-* transform animation). */
-  animation: rgb-shift 26s linear infinite, aurora-drift-c 52s ease-in-out infinite alternate;
+  background-image: linear-gradient(135deg, #2563eb, #06b6d4, #8b5cf6);
+  animation: aurora-drift-c 52s ease-in-out infinite alternate;
+}
+.aurora-rgb::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-image: linear-gradient(135deg, #8b5cf6, #ec4899, #f59e0b, #22d3ee);
+  opacity: 0;
+  animation: rgb-crossfade 14s ease-in-out infinite alternate;
 }
 
 /* --- Scroll progress bar: blue → sky → cyan → indigo gradient --- */
@@ -476,18 +482,21 @@
   box-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
 }
 
-/* --- Reveal-on-scroll: hidden until the observer reveals it --- */
+/* --- Reveal-on-scroll: hidden until the observer reveals it.
+     28px rise + slight scale over 800ms (was 16px/600ms — QA saw
+     sections "fully formed", i.e. the motion was imperceptible). --- */
 .scroll-reveal {
   opacity: 0;
-  transform: translateY(16px);
+  transform: translateY(28px) scale(0.985);
   transition:
-    opacity 600ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 800ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 800ms cubic-bezier(0.22, 1, 0.36, 1);
   will-change: opacity, transform;
 }
 .scroll-reveal.is-visible {
   opacity: 1;
-  transform: translateY(0);
+  transform: translateY(0) scale(1);
+  will-change: auto;
 }
 
 /* --- Header intensifies once the user scrolls past the top --- */

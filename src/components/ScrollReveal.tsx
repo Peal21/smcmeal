@@ -2,9 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 /**
  * ScrollReveal — reveal-on-scroll wrapper (dynamic v3).
- * Children start hidden (opacity 0, +16px) and animate in once when
- * they enter the viewport (IntersectionObserver, transform/opacity
- * only — 60fps on phones). `delay` staggers siblings (ms).
+ * Children start hidden (opacity 0, +28px, slight scale) and animate
+ * in once when they enter the lower viewport (IntersectionObserver,
+ * transform/opacity only — 60fps on phones). `delay` staggers
+ * siblings (ms). QA fix: threshold 0 + a -12% bottom rootMargin so
+ * the reveal fires while the section is visibly entering (the old
+ * 16px/600ms from a -6% margin was over before anyone saw it), and
+ * the CSS rise/duration were increased to match.
  * Safe by construction: visible immediately when IntersectionObserver
  * is missing, and the CSS forces visibility under
  * prefers-reduced-motion, so content can never be stuck invisible.
@@ -35,7 +39,7 @@ export default function ScrollReveal({
           observer.disconnect();
         }
       },
-      { threshold: 0.08, rootMargin: '0px 0px -6% 0px' },
+      { threshold: 0, rootMargin: '0px 0px -12% 0px' },
     );
     observer.observe(el);
     return () => observer.disconnect();

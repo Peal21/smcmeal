@@ -14,6 +14,10 @@ export const CAMPUS_PHOTOS = ['/smc_1.jpg', '/smc_2.jpg', '/smc_3.jpg', '/smc_4.
  * drift at 0.22x, aurora at 0.10x — capped, transform only), and the
  * backdrop intensifies once the user scrolls past the hero (photos
  * more saturated, deeper blue wash fades in).
+ * Layer order matters (QA fix): photos sit BELOW the aurora and the
+ * readability wash is light — previously the aurora was under the
+ * photos plus a 60–80% background wash, which crushed the colour to
+ * a muted blue-grey with no visible glow blobs.
  * pointer-events-none + fixed + z-0: content must be relative z-10
  * (or a translucent page bg) for the backdrop to show through.
  * prefers-reduced-motion switches all of it off (see index.css).
@@ -79,14 +83,7 @@ export default function CampusBackdrop() {
       className={`fixed inset-0 pointer-events-none z-0 overflow-hidden ${scrolled ? 'backdrop-scrolled' : ''}`}
       aria-hidden="true"
     >
-      {/* 1 — Aurora: blue / sky-blue drift + one slow RGB-shifting glow */}
-      <div ref={auroraRef} className="parallax-aurora absolute inset-0">
-        <div className="aurora-blob aurora-drift-a left-[-10%] top-[-15%] h-[55vmax] w-[55vmax] bg-blue-500/30 dark:bg-blue-500/25" />
-        <div className="aurora-blob aurora-drift-b right-[-15%] top-[30%] h-[50vmax] w-[50vmax] bg-sky-400/25 dark:bg-sky-400/20" />
-        <div className="aurora-blob aurora-rgb aurora-drift-c left-[20%] bottom-[-25%] h-[44vmax] w-[44vmax] opacity-70 dark:opacity-60" />
-        <div className="aurora-blob aurora-drift-a right-[10%] bottom-[-10%] h-[36vmax] w-[36vmax] bg-indigo-400/20 dark:bg-indigo-400/[0.16]" />
-      </div>
-      {/* 2 — Crossfading campus photos, slow ken-burns drift + parallax.
+      {/* 1 — Crossfading campus photos, slow ken-burns drift + parallax.
           The outer layer is 30% taller than the viewport so the
           scroll-linked translate never exposes an edge. */}
       <div ref={photoRef} className="parallax-photos absolute -top-[15%] -bottom-[15%] inset-x-0">
@@ -102,12 +99,23 @@ export default function CampusBackdrop() {
           ))}
         </div>
       </div>
+      {/* 2 — Aurora ABOVE the photos: blue / sky-blue drift + one slow
+          RGB-shifting glow. Alphas roughly doubled vs v3 — with the
+          old values under a 60–80% wash the colour never showed. */}
+      <div ref={auroraRef} className="parallax-aurora absolute inset-0">
+        <div className="aurora-blob aurora-drift-a left-[-8%] top-[-12%] h-[52vmax] w-[52vmax] bg-blue-500/45 dark:bg-blue-500/55" />
+        <div className="aurora-blob aurora-drift-b right-[-10%] top-[22%] h-[48vmax] w-[48vmax] bg-sky-400/40 dark:bg-sky-400/50" />
+        <div className="aurora-blob aurora-rgb aurora-drift-c left-[12%] bottom-[-18%] h-[42vmax] w-[42vmax] opacity-90" />
+        <div className="aurora-blob aurora-drift-a right-[4%] bottom-[-8%] h-[38vmax] w-[38vmax] bg-indigo-400/35 dark:bg-indigo-400/45" />
+      </div>
       {/* Deep blue-sky gradient wash (blues dominate the palette) */}
-      <div className="absolute inset-0 bg-gradient-to-br from-blue-600/[0.14] via-sky-500/[0.07] to-indigo-500/[0.14] dark:from-blue-500/[0.14] dark:via-sky-400/[0.08] dark:to-indigo-400/[0.14]" />
+      <div className="absolute inset-0 bg-gradient-to-br from-blue-600/20 via-sky-500/10 to-indigo-500/20 dark:from-blue-500/25 dark:via-sky-400/[0.12] dark:to-indigo-400/25" />
       {/* Extra blue wash that fades in once the user scrolls */}
-      <div className="backdrop-wash-deep absolute inset-0 bg-gradient-to-b from-blue-500/[0.10] via-transparent to-sky-600/[0.12] dark:from-blue-400/[0.10] dark:to-sky-500/[0.12]" />
-      {/* Readability wash toward the theme background */}
-      <div className="absolute inset-0 bg-gradient-to-b from-background/60 via-background/25 to-background/80" />
+      <div className="backdrop-wash-deep absolute inset-0 bg-gradient-to-b from-blue-500/[0.14] via-transparent to-sky-600/[0.16] dark:from-blue-400/[0.14] dark:to-sky-500/[0.16]" />
+      {/* Readability wash toward the theme background — lightened
+          (was 60/25/80) so the aurora colour survives it; cards carry
+          their own glass/surface backgrounds for text contrast. */}
+      <div className="absolute inset-0 bg-gradient-to-b from-background/35 via-background/10 to-background/55" />
       {/* Micro grid texture */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#8080800a_1px,transparent_1px),linear-gradient(to_bottom,#8080800a_1px,transparent_1px)] bg-[size:24px_24px] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)]" />
     </div>
