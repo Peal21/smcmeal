@@ -879,9 +879,9 @@ input:focus, select:focus, textarea:focus {
   * {
     -webkit-tap-highlight-color: transparent;
   }
-  body {
-    overscroll-behavior-y: none;
-  }
+  /* Do NOT set overscroll-behavior-y: none here — it blocks the page
+     scroll from chaining at the top/bottom edges on phones and makes
+     the page feel stuck. The default (auto) lets swipes flow. */
   html {
     scroll-padding-top: 72px;
   }
@@ -916,11 +916,16 @@ input:focus, select:focus, textarea:focus {
 }
 
 /* ===== SMOOTH MOMENTUM SCROLL BOX (admin member table, phones) =====
-   -webkit-overflow-scrolling gives iOS its native momentum scroll;
-   overscroll-behavior: contain stops the inner box yanking the page
-   when it hits its edge; scroll-behavior: smooth for anchor jumps. */
+   -webkit-overflow-scrolling gives iOS its native momentum scroll.
+   Only the HORIZONTAL axis is contained. `overscroll-behavior: contain`
+   on both axes trapped vertical swipes that start on the member table —
+   the box has no vertical overflow on phones, so the swipe went nowhere
+   and the page felt stuck. With `overscroll-behavior-y: auto` the
+   vertical swipe chains to the page, which is the only thing that
+   scrolls on phones. */
 .smooth-scroll-box {
   -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
-  scroll-behavior: smooth;
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
+  touch-action: pan-x pan-y;
 }
