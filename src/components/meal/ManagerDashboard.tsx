@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
 import MealOverview from './manager/MealOverview';
@@ -63,16 +63,74 @@ export default function ManagerDashboard() {
     playClickSound();
   };
 
+  // Tab strip (below md): track whether more tabs are hidden on each
+  // side so we can show an obvious fade + chevron button. A mask alone
+  // was near-invisible over the transparent chips (QA: "Auto Carry"
+  // looked like it simply did not exist).
+  const tabStripRef = useRef<HTMLDivElement>(null);
+  const [tabEdges, setTabEdges] = useState({ left: false, right: false });
+
+  const tabViewport = useCallback(
+    () =>
+      tabStripRef.current?.querySelector<HTMLElement>(
+        '[data-radix-scroll-area-viewport]',
+      ) ?? null,
+    [],
+  );
+
+  const updateTabEdges = useCallback(() => {
+    const vp = tabViewport();
+    if (!vp) return;
+    const max = vp.scrollWidth - vp.clientWidth;
+    const next = { left: vp.scrollLeft > 4, right: vp.scrollLeft < max - 4 };
+    setTabEdges(prev =>
+      prev.left === next.left && prev.right === next.right ? prev : next,
+    );
+  }, [tabViewport]);
+
+  useEffect(() => {
+    const vp = tabViewport();
+    if (!vp) return;
+    updateTabEdges();
+    vp.addEventListener('scroll', updateTabEdges, { passive: true });
+    const ro = new ResizeObserver(updateTabEdges);
+    ro.observe(vp);
+    if (vp.firstElementChild) ro.observe(vp.firstElementChild);
+    window.addEventListener('resize', updateTabEdges);
+    return () => {
+      vp.removeEventListener('scroll', updateTabEdges);
+      ro.disconnect();
+      window.removeEventListener('resize', updateTabEdges);
+    };
+  }, [tabViewport, updateTabEdges, allowedTabs.length]);
+
+  const scrollTabs = (dir: 1 | -1) => {
+    const vp = tabViewport();
+    if (!vp) return;
+    vp.scrollBy({
+      left: dir * Math.max(220, vp.clientWidth * 0.6),
+      behavior: 'smooth',
+    });
+  };
+
+  // Fade only the side(s) that actually hide more tabs, and fade
+  // wider (56px) so it reads at a glance.
+  const tabMask = `linear-gradient(to right, ${
+    tabEdges.left ? 'transparent, #000 56px' : '#000, #000 56px'
+  }, ${tabEdges.right ? '#000 calc(100% - 56px), transparent' : '#000 calc(100% - 56px), #000'})`;
+
   return (
     <div className="flex items-start gap-6">
-      {/* ── Desktop sidebar (≥1024px): 240px, collapsible to a 64px icon rail ── */}
+      {/* ── Sidebar: 64px icon rail from md (768px) — beats the
+          overflowing tab strip at tablet widths (content still gets
+          ~630px at 768px); 240px + collapsible from lg (1024px). ── */}
       <aside
-        className={`glass-card animate-fade-up sticky top-4 hidden max-h-[calc(100vh-2rem)] shrink-0 flex-col overflow-y-auto rounded-xl border border-hairline py-3 lg:flex ${sidebarCollapsed ? 'w-16 px-2' : 'w-60 px-3'}`}
+        className={`glass-card animate-fade-up sticky top-4 hidden max-h-[calc(100vh-2rem)] w-16 shrink-0 flex-col overflow-y-auto rounded-xl border border-hairline px-2 py-3 md:flex ${sidebarCollapsed ? 'lg:w-16 lg:px-2' : 'lg:w-60 lg:px-3'}`}
       >
         <button
           type="button"
           onClick={() => setSidebarCollapsed(v => !v)}
-          className="mb-2 flex h-10 w-full items-center gap-2 rounded-lg px-2 text-xs font-semibold text-ink-secondary transition-colors hover:bg-sunken"
+          className="mb-2 hidden h-10 w-full items-center gap-2 rounded-lg px-2 text-xs font-semibold text-ink-secondary transition-colors hover:bg-sunken lg:flex"
           aria-label={sidebarCollapsed ? 'সাইডবার বড় করুন' : 'সাইডবার ছোট করুন'}
         >
           {sidebarCollapsed ? <ChevronRight className="h-4 w-4 shrink-0" /> : <><ChevronLeft className="h-4 w-4 shrink-0" /><span className="font-bengali">অ্যাডমিন প্যানেল</span></>}
@@ -85,7 +143,7 @@ export default function ManagerDashboard() {
           return (
             <div key={section.label} className="mt-3 first:mt-0">
               {!sidebarCollapsed && (
-                <p className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                <p className="hidden px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted lg:block">
                   {section.label}
                 </p>
               )}
@@ -99,10 +157,10 @@ export default function ManagerDashboard() {
                       onClick={() => selectTab(tab.value)}
                       title={tab.label}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`press flex h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors ${isActive ? 'bg-gradient-to-r from-blue-600 via-sky-600 to-cyan-500 text-white shadow-[0_6px_16px_-6px_rgba(37,99,235,0.55)]' : 'text-ink-secondary hover:bg-sunken hover:text-ink'}`}
+                      className={`press flex h-10 w-full items-center justify-center gap-2.5 rounded-lg px-2.5 text-sm font-medium transition-colors ${sidebarCollapsed ? '' : 'lg:justify-start'} ${isActive ? 'bg-gradient-to-r from-blue-600 via-sky-600 to-cyan-500 text-white shadow-[0_6px_16px_-6px_rgba(37,99,235,0.55)]' : 'text-ink-secondary hover:bg-sunken hover:text-ink'}`}
                     >
                       <tab.icon className="h-4 w-4 shrink-0" />
-                      {!sidebarCollapsed && <span className="truncate font-bengali">{tab.label}</span>}
+                      {!sidebarCollapsed && <span className="hidden truncate font-bengali lg:inline">{tab.label}</span>}
                     </button>
                   );
                 })}
@@ -137,10 +195,19 @@ export default function ManagerDashboard() {
         </section>
         </ScrollReveal>
 
-        <ScrollReveal>
+        {/* No ScrollReveal around the whole Tabs block: it is taller
+            than the viewport, so it revealed once, imperceptibly, and
+            the sections inside never animated. Panels keep their own
+            animate-fade-in + inner ScrollReveals. */}
         <Tabs value={activeTab} onValueChange={selectTab} className="relative space-y-6">
-          {/* Mobile: segmented horizontal chip strip */}
-          <ScrollArea className="edge-fade-x w-full pb-2 scroll-smooth lg:hidden">
+          {/* Phone: segmented horizontal chip strip with an obvious
+              scroll hint — edge fade + gradient + chevron button on
+              whichever side hides more tabs. */}
+          <div ref={tabStripRef} className="relative md:hidden">
+          <ScrollArea
+            className="w-full pb-2 scroll-smooth"
+            style={{ WebkitMaskImage: tabMask, maskImage: tabMask }}
+          >
             <TabsList className="inline-flex w-max gap-2 bg-transparent p-0 shadow-none">
               {allowedTabs.map(tab => (
                 <TabsTrigger
@@ -152,8 +219,35 @@ export default function ManagerDashboard() {
                 </TabsTrigger>
               ))}
             </TabsList>
-            <ScrollBar orientation="horizontal" className="h-1" />
+            <ScrollBar orientation="horizontal" className="h-1.5 [&>div]:bg-sky-500/70" />
           </ScrollArea>
+          {tabEdges.left && (
+            <>
+              <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-0 w-16 bg-gradient-to-r from-canvas/95 via-canvas/70 to-transparent" />
+              <button
+                type="button"
+                onClick={() => scrollTabs(-1)}
+                aria-label="আগের ট্যাবগুলো দেখুন"
+                className="press absolute left-1 top-[22px] z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-sky-500 text-white shadow-[0_6px_16px_-4px_rgba(37,99,235,0.7)] ring-2 ring-white/40 dark:ring-white/20"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+            </>
+          )}
+          {tabEdges.right && (
+            <>
+              <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-canvas/95 via-canvas/70 to-transparent" />
+              <button
+                type="button"
+                onClick={() => scrollTabs(1)}
+                aria-label="আরও ট্যাব দেখুন"
+                className="press absolute right-1 top-[22px] z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-gradient-to-br from-blue-600 to-sky-500 text-white shadow-[0_6px_16px_-4px_rgba(37,99,235,0.7)] ring-2 ring-white/40 dark:ring-white/20"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            </>
+          )}
+          </div>
 
           {allowedTabs.some(t => t.value === 'overview') && (
             <TabsContent className="animate-fade-in" value="overview"><MealOverview /></TabsContent>
@@ -186,7 +280,6 @@ export default function ManagerDashboard() {
             <TabsContent className="animate-fade-in" value="carry"><AutoCarryControl /></TabsContent>
           )}
         </Tabs>
-        </ScrollReveal>
       </div>
     </div>
   );
