@@ -3,7 +3,6 @@ import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { playToggleOnSound, playToggleOffSound, playSuccessSound, playClickSound } from '@/lib/sounds';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -12,12 +11,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from 'sonner';
 import { notifyUpdate, sendTelegramMealNotification, escapeHtml } from '@/lib/notify';
 import { format, addDays, isAfter, set, getDay } from 'date-fns';
-import { Sun, Moon, Utensils, Wallet, TrendingUp, Clock, Plus, Minus, Trash2, Edit2, Check, X, AlertTriangle, ShieldAlert, Phone, History, Timer, Sparkles, GraduationCap, Image as ImageIcon, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
+import { Sun, Moon, Clock, Plus, Minus, Trash2, Edit2, Check, ShieldAlert, History, GraduationCap, Image as ImageIcon, ChevronLeft, ChevronRight } from 'lucide-react';
 import { fetchResolvedMealMonth, getMealMonthDateRange } from '@/lib/mealMonth';
 import { getExtraMealEquivalent, isDefaultFeastDay } from '@/lib/feastDay';
 import SpecialDayItems from './SpecialDayItems';
@@ -80,9 +78,10 @@ function isCutoffPassed(cutoff: CutoffTime): boolean {
   return getCutoffPhase(cutoff) === 'locked';
 }
 
-// Mobile perf: the countdown banner owns its own 1s timer, so the whole
-// 1742-line dashboard no longer re-renders every second. It only renders
-// during the countdown phase; otherwise it returns null.
+// Mobile perf: the countdown chip owns its own 1s timer, so the whole
+// dashboard no longer re-renders every second. It only renders during
+// the countdown phase (last hour before cutoff); otherwise null.
+// Calm chip: tabular numerals, neutral ink; amber only under 60 min.
 function CountdownBanner({ cutoffTime }: { cutoffTime: CutoffTime }) {
   const [countdown, setCountdown] = useState(getCountdownRemaining(cutoffTime));
 
@@ -93,21 +92,80 @@ function CountdownBanner({ cutoffTime }: { cutoffTime: CutoffTime }) {
 
   if (getCutoffPhase(cutoffTime) !== 'countdown') return null;
 
+  const underHour = countdown.minutes < 60;
+
   return (
-    <div className="rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50/80 dark:bg-rose-950/20 p-4 text-rose-900 dark:text-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-      <div className="flex items-center gap-2.5">
-        <Timer className="h-5 w-5 text-rose-600 flex-shrink-0 animate-pulse" />
+    <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold font-bengali ${
+      underHour
+        ? 'border-warning/40 bg-warning-bg text-warning'
+        : 'border-hairline bg-surface text-ink-secondary'
+    }`}>
+      <Clock className="h-3.5 w-3.5 shrink-0" />
+      <span>
+        কাটঅফ সময় শেষ হতে বাকি: <span className="countdown-tick font-bold">{countdown.text}</span>
+      </span>
+    </span>
+  );
+}
+
+// Large tappable meal toggle card (72px). ON: brand-50 fill + brand-700
+// Sun/Moon icon + brand-700 "চালু" + a small "+N" chip when an extra
+// meal is booked. OFF: sunken neutral surface + muted icon + "বন্ধ".
+// Whole card is the tap target; press scale 0.97 via .press; the
+// background + icon animate on state change (200ms).
+function MealToggleCard({
+  type, on, hasRow, offTodayOnly, extraQty, cutoff, onToggle,
+}: {
+  type: 'lunch' | 'dinner';
+  on: boolean;
+  hasRow: boolean;
+  offTodayOnly: boolean;
+  extraQty: number;
+  cutoff: boolean;
+  onToggle: () => void;
+}) {
+  const Icon = type === 'lunch' ? Sun : Moon;
+  const title = type === 'lunch' ? 'লাঞ্চ (দুপুর)' : 'ডিনার (রাত)';
+  const subtitle = type === 'lunch' ? 'দুপুরের খাবার' : 'রাতের খাবার';
+  return (
+    <div
+      role="button"
+      tabIndex={cutoff ? -1 : 0}
+      aria-pressed={on}
+      onClick={() => {
+        if (!cutoff) onToggle();
+      }}
+      onKeyDown={(e) => {
+        if (cutoff) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onToggle();
+        }
+      }}
+      className={`press flex min-h-[72px] cursor-pointer items-center justify-between gap-3 rounded-lg border p-4 transition-colors duration-200 ${
+        on
+          ? 'border-brand-700/30 bg-brand-50'
+          : 'border-hairline bg-sunken'
+      } ${cutoff ? 'cursor-not-allowed opacity-60' : ''}`}
+    >
+      <div className="flex items-center gap-3">
+        <Icon className={`h-5 w-5 shrink-0 transition-colors duration-200 ${on ? 'text-brand-700' : 'text-ink-muted'}`} />
         <div>
-          <p className="text-sm font-semibold font-bengali">
-            কাটঅফ সময় শেষ হতে বাকি: <span className="font-mono font-bold text-rose-700 dark:text-rose-300">{countdown.text}</span>
-          </p>
-          <p className="text-xs text-rose-600/80 dark:text-rose-400 font-bengali">
-            রাত {`${String(cutoffTime.hour).padStart(2, '0')}:${String(cutoffTime.minute).padStart(2, '0')}`} টার পূর্বে আপনার মিল আপডেট সম্পন্ন করুন।
-          </p>
+          <p className={`font-bengali text-sm font-semibold sm:text-base ${on ? 'text-ink' : 'text-ink-secondary'}`}>{title}</p>
+          <p className="font-bengali text-[11px] text-ink-muted">{subtitle}</p>
+          {!on && hasRow && offTodayOnly && (
+            <span className="mt-1 inline-flex items-center rounded-full border border-warning/40 bg-warning-bg px-1.5 py-0 text-[9px] font-semibold font-bengali text-warning">শুধু আগামীকালের জন্য বন্ধ</span>
+          )}
+          {!on && hasRow && !offTodayOnly && (
+            <span className="mt-1 inline-flex items-center rounded-full border border-danger/40 bg-danger-bg px-1.5 py-0 text-[9px] font-semibold font-bengali text-danger">স্থায়ীভাবে বন্ধ</span>
+          )}
         </div>
       </div>
-      <div className="w-full sm:w-40 h-2 bg-rose-200 dark:bg-rose-900/50 rounded-full overflow-hidden self-center">
-        <div className="h-full bg-rose-600 rounded-full transition-all duration-1000" style={{ width: `${countdown.progress}%` }} />
+      <div className="flex items-center gap-2">
+        {on && extraQty > 0 && (
+          <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-brand-100 px-1.5 font-data text-[11px] font-bold tabular text-brand-700">+{extraQty}</span>
+        )}
+        <span className={`font-bengali text-sm font-semibold ${on ? 'text-brand-700' : 'text-ink-muted'}`}>{on ? 'চালু' : 'বন্ধ'}</span>
       </div>
     </div>
   );
@@ -144,6 +202,8 @@ export default function StudentDashboard() {
   const tomorrowExtras = myExtraMeals.filter(em => em.meal_date === mealDate);
   const tomorrowExtraLunch = tomorrowExtras.find(em => em.meal_type === 'lunch');
   const tomorrowExtraDinner = tomorrowExtras.find(em => em.meal_type === 'dinner');
+  // Extra-meal count (meal equivalents) this month, for the stat strip delta.
+  const extraMealTotal = myExtraMeals.reduce((a, e) => a + (Number(e.quantity) || 0) * getExtraMealEquivalent(e), 0);
   const notified9 = useRef(false);
   const notified945 = useRef(false);
   const [cutoffTime, setCutoffTime] = useState<CutoffTime>({ hour: 22, minute: 0 });
@@ -909,12 +969,19 @@ export default function StudentDashboard() {
 
 
   if (loading) return (
-    <div className="flex flex-col items-center justify-center py-16 gap-4">
-      <div className="relative">
-        <div className="h-14 w-14 rounded-full border-4 border-primary/20 border-t-primary animate-spin" />
-        <div className="absolute inset-0 h-14 w-14 rounded-full border-4 border-transparent border-b-accent/30 animate-spin" style={{ animationDirection: 'reverse', animationDuration: '1.5s' }} />
+    <div className="space-y-4 pb-28 md:pb-6" aria-busy="true">
+      <p className="sr-only font-bengali">লোড হচ্ছে...</p>
+      <div className="skeleton h-[148px] w-full" />
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="skeleton h-[72px]" />
+        <div className="skeleton h-[72px]" />
       </div>
-      <p className="text-sm text-muted-foreground font-bengali animate-pulse neon-glow">লোড হচ্ছে...</p>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="skeleton h-[104px]" />
+        <div className="skeleton h-[104px]" />
+        <div className="skeleton h-[104px]" />
+        <div className="skeleton h-[104px]" />
+      </div>
     </div>
   );
 
@@ -922,68 +989,126 @@ export default function StudentDashboard() {
 
   return (
     <div className="space-y-6 pb-28 md:pb-6">
-      {/* ── Top Profile & Campus Banner ── */}
-      <div className="bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-sm transition-all">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          {/* Student Profile Info */}
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/60">
-              <GraduationCap className="h-6 w-6" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap mb-0.5">
-                <span className="text-base sm:text-lg font-bold font-bengali text-slate-900 dark:text-slate-100">
-                  {profile?.full_name || 'শিক্ষার্থী'}
-                </span>
-                {profile?.roll_number && (
-                  <Badge variant="secondary" className="font-mono text-[11px] px-2 py-0 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                    রোল: {profile.roll_number}
-                  </Badge>
-                )}
-                {profile?.room_number && (
-                  <Badge variant="outline" className="font-bengali text-[11px] px-2 py-0 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400">
-                    রুম {profile.room_number}
-                  </Badge>
-                )}
+      {/* ── Bento grid: hero tile + meal toggle cards ── */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Hero tile — profile + tomorrow's date + meal status + countdown */}
+        <div className="md:col-span-2 bg-surface border border-hairline rounded-lg shadow-xs animate-fade-up">
+          <div className="p-5 sm:p-6 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              {/* Student Profile Info */}
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
+                  <GraduationCap className="h-6 w-6" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                    <span className="text-base sm:text-lg font-bold font-bengali text-ink">
+                      {profile?.full_name || 'শিক্ষার্থী'}
+                    </span>
+                    {profile?.roll_number && (
+                      <Badge variant="secondary" className="font-data text-[11px] px-2 py-0 tabular bg-sunken text-ink-secondary">
+                        রোল: {profile.roll_number}
+                      </Badge>
+                    )}
+                    {profile?.room_number && (
+                      <Badge variant="outline" className="font-bengali text-[11px] px-2 py-0 border-hairline text-ink-secondary">
+                        রুম {profile.room_number}
+                      </Badge>
+                    )}
+                  </div>
+                  <p className="text-xs text-ink-muted font-bengali">
+                    সাতক্ষীরা মেডিকেল কলেজ হোস্টেল • {format(new Date(), 'EEEE, dd MMMM yyyy')}
+                  </p>
+                </div>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 font-bengali">
-                সাতক্ষীরা মেডিকেল কলেজ হোস্টেল • {format(new Date(), 'EEEE, dd MMMM yyyy')}
-              </p>
-            </div>
-          </div>
 
-          {/* SMC Campus Photo Gallery Trigger */}
-          <div className="flex items-center gap-2.5 self-start sm:self-auto">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowGalleryDialog(true)}
-              className="font-bengali h-9 text-xs px-3.5 rounded-xl border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300 gap-2 shadow-xs"
-            >
-              <div className="w-5 h-5 rounded-md overflow-hidden flex-shrink-0">
-                <img src={smcPhotos[activePhotoIdx].src} alt="SMC" className="w-full h-full object-cover" />
+              {/* SMC Campus Photo Gallery Trigger */}
+              <div className="flex items-center gap-2.5 self-start sm:self-auto">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowGalleryDialog(true)}
+                  className="font-bengali h-9 text-xs px-3.5 rounded-md border-hairline hover:bg-sunken text-ink-secondary gap-2 shadow-xs"
+                >
+                  <div className="w-5 h-5 rounded-md overflow-hidden flex-shrink-0">
+                    <img src={smcPhotos[activePhotoIdx].src} alt="SMC" className="w-full h-full object-cover" />
+                  </div>
+                  <span>ক্যাম্পাস গ্যালারি (৫টি ছবি)</span>
+                </Button>
               </div>
-              <span>ক্যাম্পাস গ্যালারি (৫টি ছবি)</span>
-            </Button>
+            </div>
+
+            <Separator className="bg-hairline" />
+
+            {/* Tomorrow's meal status + countdown */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="font-bengali font-semibold text-base sm:text-lg text-ink">
+                  আগামীকালের মিল — {format(addDays(new Date(), 1), 'dd MMMM yyyy')}
+                </p>
+                <p className="mt-1 flex items-center gap-3 flex-wrap font-bengali text-xs text-ink-secondary">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className={`h-1.5 w-1.5 rounded-full ${todayMeal?.lunch ? 'bg-brand-700' : 'bg-ink-muted'}`} />
+                    লাঞ্চ {todayMeal?.lunch ? 'চালু' : 'বন্ধ'}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className={`h-1.5 w-1.5 rounded-full ${todayMeal?.dinner ? 'bg-brand-700' : 'bg-ink-muted'}`} />
+                    ডিনার {todayMeal?.dinner ? 'চালু' : 'বন্ধ'}
+                  </span>
+                </p>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <CountdownBanner cutoffTime={cutoffTime} />
+                {cutoff ? (
+                  <span className="inline-flex items-center rounded-full bg-danger-bg px-2.5 py-1 font-bengali text-[11px] font-semibold text-danger">কাটঅফ সম্পন্ন (লক)</span>
+                ) : (
+                  <span className="inline-flex items-center rounded-full border border-hairline bg-surface px-2.5 py-1 font-bengali text-[11px] font-semibold text-ink-secondary">
+                    কাটঅফ: রাত {`${String(cutoffTime.hour).padStart(2, '0')}:${String(cutoffTime.minute).padStart(2, '0')}`}
+                  </span>
+                )}
+              </div>
+            </div>
           </div>
         </div>
+
+        {/* Lunch toggle card */}
+        <MealToggleCard
+          type="lunch"
+          on={!!todayMeal?.lunch}
+          hasRow={!!todayMeal}
+          offTodayOnly={!!todayMeal?.lunch_off_today_only}
+          extraQty={tomorrowExtraLunch?.quantity || 0}
+          cutoff={cutoff}
+          onToggle={() => handleMealRowToggle('lunch')}
+        />
+
+        {/* Dinner toggle card */}
+        <MealToggleCard
+          type="dinner"
+          on={!!todayMeal?.dinner}
+          hasRow={!!todayMeal}
+          offTodayOnly={!!todayMeal?.dinner_off_today_only}
+          extraQty={tomorrowExtraDinner?.quantity || 0}
+          cutoff={cutoff}
+          onToggle={() => handleMealRowToggle('dinner')}
+        />
       </div>
 
       {/* ── Campus Photo Gallery Modal ── */}
       <Dialog open={showGalleryDialog} onOpenChange={setShowGalleryDialog}>
-        <DialogContent className="max-w-2xl bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 p-5 rounded-2xl shadow-xl">
+        <DialogContent className="max-w-2xl bg-surface border-hairline p-5 rounded-[20px] shadow-md">
           <DialogHeader>
-            <DialogTitle className="font-bengali text-base sm:text-lg text-slate-900 dark:text-slate-100 flex items-center gap-2">
-              <ImageIcon className="h-5 w-5 text-emerald-600" />
+            <DialogTitle className="font-bengali text-base sm:text-lg text-ink flex items-center gap-2">
+              <ImageIcon className="h-5 w-5 text-brand-700" />
               <span>সাতক্ষীরা মেডিকেল কলেজ — ক্যাম্পাস দৃশ্য</span>
             </DialogTitle>
-            <DialogDescription className="font-bengali text-xs text-slate-500">
+            <DialogDescription className="font-bengali text-xs text-ink-muted">
               {smcPhotos[activePhotoIdx].title} • {smcPhotos[activePhotoIdx].subtitle}
             </DialogDescription>
           </DialogHeader>
 
           {/* Photo Frame */}
-          <div className="relative rounded-xl overflow-hidden aspect-video bg-slate-950 shadow-inner group">
+          <div className="relative rounded-lg overflow-hidden aspect-video bg-black shadow-inner group">
             <img
               src={smcPhotos[activePhotoIdx].src}
               alt={smcPhotos[activePhotoIdx].title}
@@ -1015,7 +1140,7 @@ export default function StudentDashboard() {
                 onClick={() => setActivePhotoIdx(idx)}
                 className={`relative rounded-lg overflow-hidden aspect-video transition-all border-2 ${
                   activePhotoIdx === idx
-                    ? 'border-emerald-600 shadow-sm'
+                    ? 'border-brand-700 shadow-xs'
                     : 'border-transparent opacity-60 hover:opacity-100'
                 }`}
               >
@@ -1026,185 +1151,26 @@ export default function StudentDashboard() {
         </DialogContent>
       </Dialog>
 
-      {/* ── Cutoff Countdown Banner (Clean & Non-distracting) ── */}
-      <CountdownBanner cutoffTime={cutoffTime} />
-
       {/* ── Locked Alert ── */}
       {phase === 'locked' && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-900/60 p-4 flex items-center gap-3">
-          <ShieldAlert className="h-5 w-5 text-slate-500" />
+        <div className="rounded-lg border border-hairline bg-sunken p-4 flex items-center gap-3">
+          <ShieldAlert className="h-5 w-5 text-ink-muted" />
           <div>
-            <p className="text-sm font-semibold font-bengali text-slate-800 dark:text-slate-200">🔒 মিল আপডেট বন্ধ</p>
-            <p className="text-xs text-slate-500 font-bengali">কাটঅফ সময় পার হয়েছে। কোনো পরিবর্তনের প্রয়োজন হলে মিল ম্যানেজারের সাথে যোগাযোগ করুন।</p>
+            <p className="text-sm font-semibold font-bengali text-ink">🔒 মিল আপডেট বন্ধ</p>
+            <p className="text-xs text-ink-muted font-bengali">কাটঅফ সময় পার হয়েছে। কোনো পরিবর্তনের প্রয়োজন হলে মিল ম্যানেজারের সাথে যোগাযোগ করুন।</p>
           </div>
         </div>
       )}
 
-      {/* ── Tomorrow's Meal Main Card ── */}
-      <Card className="border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900/90 shadow-sm rounded-2xl overflow-hidden">
-        <CardHeader className="border-b border-slate-100 dark:border-slate-800/80 pb-4">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <CardTitle className="font-bengali flex items-center gap-2.5 text-base sm:text-lg text-slate-900 dark:text-slate-100">
-              <Utensils className="h-5 w-5 text-emerald-600" />
-              <span>আগামীকালের মিল — {format(addDays(new Date(), 1), 'dd MMMM yyyy')}</span>
-            </CardTitle>
-            {cutoff ? (
-              <Badge variant="destructive" className="font-bengali text-[11px] px-2.5 py-0.5 rounded-lg">কাটঅফ সম্পন্ন (লক)</Badge>
-            ) : (
-              <Badge variant="outline" className="font-bengali text-[11px] px-2.5 py-0.5 border-emerald-300 text-emerald-700 dark:text-emerald-400 dark:border-emerald-800 rounded-lg">
-                কাটঅফ: রাত {`${String(cutoffTime.hour).padStart(2, '0')}:${String(cutoffTime.minute).padStart(2, '0')}`}
-              </Badge>
-            )}
-          </div>
-        </CardHeader>
-
-        <CardContent className="space-y-6 pt-5">
-          {/* Extra Options Checklist */}
-          <div className="p-4 rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-800/40 space-y-3">
-            <div className="flex items-center justify-between">
-              <Label className="font-bengali font-semibold text-xs text-slate-800 dark:text-slate-200">
-                🍳 Extra Option <span className="text-[11px] font-normal text-slate-500">(ঐচ্ছিক — প্রয়োজন অনুযায়ী বাছাই করুন)</span>
-              </Label>
-              {selectedExtras.length > 0 && (
-                <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium font-bengali">
-                  {selectedExtras.length}টি বাছাই করা হয়েছে
-                </span>
-              )}
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {EXTRA_OPTIONS.map(o => (
-                <label 
-                  key={o.value} 
-                  className={`flex items-center gap-2 min-h-[44px] p-2.5 rounded-lg border text-xs cursor-pointer transition-all ${
-                    selectedExtras.includes(o.value)
-                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 text-emerald-900 dark:text-emerald-200'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-700'
-                  }`}
-                >
-                  <Checkbox
-                    checked={selectedExtras.includes(o.value)}
-                    onCheckedChange={(checked) => toggleExtra(o.value, !!checked)}
-                    disabled={cutoff}
-                    className="rounded-md data-[state=checked]:bg-emerald-600 data-[state=checked]:border-emerald-600"
-                  />
-                  <span className="font-bengali leading-tight">{o.label}</span>
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Lunch */}
-            <div
-              role="button"
-              tabIndex={cutoff ? -1 : 0}
-              aria-pressed={todayMeal?.lunch || false}
-              onClick={() => {
-                if (!cutoff) handleMealRowToggle('lunch');
-              }}
-              onKeyDown={(e) => {
-                if (cutoff) return;
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handleMealRowToggle('lunch');
-                }
-              }}
-              className={`flex items-center justify-between min-h-[72px] p-4 rounded-xl border transition-all cursor-pointer ${
-                todayMeal?.lunch 
-                  ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300/80 dark:border-emerald-800/80' 
-                  : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-800'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <div className={`flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${todayMeal?.lunch ? 'bg-amber-100 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400' : 'bg-slate-200 dark:bg-slate-700 text-slate-500'}`}>
-                  <Sun className="h-5 w-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="font-semibold font-bengali text-sm sm:text-base text-slate-900 dark:text-slate-100">লাঞ্চ (দুপুর)</p>
-                    <Badge variant={todayMeal?.lunch ? 'default' : 'secondary'} className={`text-[10px] font-bengali py-0 px-1.5 ${todayMeal?.lunch ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}`}>
-                      {todayMeal?.lunch ? 'চালু' : 'বন্ধ'}
-                    </Badge>
-                  </div>
-                  <p className="text-[11px] text-slate-500 font-bengali">দুপুরের খাবার</p>
-                  {!todayMeal?.lunch && todayMeal?.lunch_off_today_only && (
-                    <Badge variant="outline" className="mt-1 text-[9px] font-bengali border-amber-300 text-amber-700 dark:text-amber-400 px-1.5 py-0 h-4">শুধু আগামীকালের জন্য বন্ধ</Badge>
-                  )}
-                  {!todayMeal?.lunch && todayMeal && !todayMeal.lunch_off_today_only && (
-                    <Badge variant="outline" className="mt-1 text-[9px] font-bengali border-rose-300 text-rose-700 dark:text-rose-400 px-1.5 py-0 h-4">স্থায়ীভাবে বন্ধ</Badge>
-                  )}
-                </div>
-              </div>
-              <Switch
-                checked={todayMeal?.lunch || false}
-                onCheckedChange={() => handleMealRowToggle('lunch')}
-                onClick={(e) => e.stopPropagation()}
-                className="relative z-10 scale-125 origin-right data-[state=checked]:bg-emerald-600"
-                disabled={cutoff}
-              />
-            </div>
-
-            {/* Dinner */}
-            <div
-              role="button"
-              tabIndex={cutoff ? -1 : 0}
-              aria-pressed={todayMeal?.dinner || false}
-              onClick={() => {
-                if (!cutoff) handleMealRowToggle('dinner');
-              }}
-              onKeyDown={(e) => {
-                if (cutoff) return;
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handleMealRowToggle('dinner');
-                }
-              }}
-              className={`flex items-center justify-between min-h-[72px] p-4 rounded-xl border transition-all cursor-pointer ${
-                todayMeal?.dinner 
-                  ? 'bg-emerald-50/50 dark:bg-emerald-950/20 border-emerald-300/80 dark:border-emerald-800/80' 
-                  : 'bg-slate-50/60 dark:bg-slate-800/40 border-slate-200/80 dark:border-slate-800'
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <div className={`flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${todayMeal?.dinner ? 'bg-indigo-100 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400' : 'bg-slate-200 dark:bg-slate-700 text-slate-500'}`}>
-                  <Moon className="h-5 w-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="font-semibold font-bengali text-sm sm:text-base text-slate-900 dark:text-slate-100">ডিনার (রাত)</p>
-                    <Badge variant={todayMeal?.dinner ? 'default' : 'secondary'} className={`text-[10px] font-bengali py-0 px-1.5 ${todayMeal?.dinner ? 'bg-emerald-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}`}>
-                      {todayMeal?.dinner ? 'চালু' : 'বন্ধ'}
-                    </Badge>
-                  </div>
-                  <p className="text-[11px] text-slate-500 font-bengali">রাতের খাবার</p>
-                  {!todayMeal?.dinner && todayMeal?.dinner_off_today_only && (
-                    <Badge variant="outline" className="mt-1 text-[9px] font-bengali border-amber-300 text-amber-700 dark:text-amber-400 px-1.5 py-0 h-4">শুধু আগামীকালের জন্য বন্ধ</Badge>
-                  )}
-                  {!todayMeal?.dinner && todayMeal && !todayMeal.dinner_off_today_only && (
-                    <Badge variant="outline" className="mt-1 text-[9px] font-bengali border-rose-300 text-rose-700 dark:text-rose-400 px-1.5 py-0 h-4">স্থায়ীভাবে বন্ধ</Badge>
-                  )}
-                </div>
-              </div>
-              <Switch
-                checked={todayMeal?.dinner || false}
-                onCheckedChange={() => handleMealRowToggle('dinner')}
-                onClick={(e) => e.stopPropagation()}
-                className="relative z-10 scale-125 origin-right data-[state=checked]:bg-emerald-600"
-                disabled={cutoff}
-              />
-            </div>
-          </div>
-        </CardContent>
-      </Card>
 
       {/* Off Mode Dialog */}
       <Dialog open={offModeDialog.open} onOpenChange={(open) => { if (!open) setOffModeDialog({ open: false, type: null }); }}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-sm bg-surface border-hairline rounded-[20px] shadow-md max-sm:bottom-0 max-sm:left-0 max-sm:top-auto max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-[20px]">
           <DialogHeader>
-            <DialogTitle className="font-bengali">
+            <DialogTitle className="font-bengali text-ink">
               {offModeDialog.type === 'lunch' ? 'লাঞ্চ' : 'ডিনার'} বন্ধ করার ধরন
             </DialogTitle>
-            <DialogDescription className="font-bengali">
+            <DialogDescription className="font-bengali text-ink-muted">
               আগামীকালের {offModeDialog.type === 'lunch' ? 'লাঞ্চ' : 'ডিনার'} কীভাবে বন্ধ করতে চান?
             </DialogDescription>
           </DialogHeader>
@@ -1244,28 +1210,28 @@ export default function StudentDashboard() {
       <SpecialDayItems />
 
       {/* Extra Meal Request */}
-      <Card className="border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm rounded-2xl overflow-hidden">
-        <CardHeader className="border-b border-slate-100 dark:border-slate-800/80 pb-3">
-          <CardTitle className="font-bengali flex items-center gap-2 text-base sm:text-lg text-slate-900 dark:text-slate-100">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
+      <Card className="border border-hairline bg-surface shadow-xs rounded-lg overflow-hidden">
+        <CardHeader className="border-b border-hairline pb-3">
+          <CardTitle className="font-bengali flex items-center gap-2 text-base sm:text-lg text-ink">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
               <Plus className="h-4 w-4" />
             </div>
             <span>অতিরিক্ত মিল যোগ করুন</span>
           </CardTitle>
-          <p className="text-xs text-slate-500 font-bengali">Feast Day (সোম/শুক্র) তে ১ serving = ৩ মিল হিসেবে গণনা হবে।</p>
+          <p className="text-xs text-ink-muted font-bengali">Feast Day (সোম/শুক্র) তে ১ serving = ৩ মিল হিসেবে গণনা হবে।</p>
         </CardHeader>
         <CardContent className="space-y-4 pt-4">
           
           {/* Lunch Extra Row */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-xl border border-border/50 bg-secondary/10 gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-lg border border-hairline bg-sunken gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
                 <Sun className="h-4 w-4" />
               </div>
               <div>
-                <p className="font-semibold font-bengali text-sm">লাঞ্চ অতিরিক্ত (Lunch Extra)</p>
+                <p className="font-semibold font-bengali text-sm text-ink">লাঞ্চ অতিরিক্ত (Lunch Extra)</p>
                 {tomorrowExtraLunch && (
-                  <p className="text-xs text-muted-foreground font-bengali mt-0.5">
+                  <p className="text-xs text-ink-muted font-bengali mt-0.5">
                     মোট মিল: {tomorrowExtraLunch.quantity * tomorrowExtraLunch.meal_count_equivalent} মিল {tomorrowExtraLunch.is_feast_day ? '(Feast Day ×3)' : ''}
                   </p>
                 )}
@@ -1277,20 +1243,20 @@ export default function StudentDashboard() {
                 type="button"
                 variant="outline"
                 size="icon"
-                className="h-11 w-11 sm:h-8 sm:w-8 rounded-lg"
+                className="h-11 w-11 rounded-full"
                 onClick={() => handleDecTomorrowExtra('lunch')}
                 disabled={!tomorrowExtraLunch || cutoff}
               >
                 <Minus className="h-4 w-4" />
               </Button>
-              <span className="font-bold font-bengali text-base w-6 text-center">
+              <span className="font-bold font-data tabular text-base w-6 text-center text-ink">
                 {tomorrowExtraLunch?.quantity || 0}
               </span>
               <Button
                 type="button"
                 variant="outline"
                 size="icon"
-                className="h-11 w-11 sm:h-8 sm:w-8 rounded-lg"
+                className="h-11 w-11 rounded-full"
                 onClick={() => handleIncTomorrowExtra('lunch')}
                 disabled={cutoff}
               >
@@ -1301,7 +1267,7 @@ export default function StudentDashboard() {
           
           {/* Lunch Extra Item Badges */}
           {tomorrowExtraLunch && (
-            <div className="text-xs font-bengali text-muted-foreground bg-secondary/5 p-2 rounded-lg border border-dashed flex items-center justify-between gap-1.5 flex-wrap">
+            <div className="text-xs font-bengali text-ink-muted bg-sunken p-2 rounded-lg border border-hairline flex items-center justify-between gap-1.5 flex-wrap">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span>আইটেম:</span>
                 {tomorrowExtraLunch.extra_option ? (
@@ -1315,13 +1281,13 @@ export default function StudentDashboard() {
                     ));
                   })()
                 ) : (
-                  <span className="text-destructive font-semibold">কোনো আইটেম বাছাই করা হয়নি</span>
+                  <span className="text-danger font-semibold">কোনো আইটেম বাছাই করা হয়নি</span>
                 )}
               </div>
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-6 px-2 text-[11px] text-primary font-bengali gap-1 hover:bg-primary/5"
+                className="h-6 px-2 text-[11px] text-brand-700 font-bengali gap-1 hover:bg-brand-50"
                 onClick={() => openEditExtraDialog(tomorrowExtraLunch)}
                 disabled={cutoff}
               >
@@ -1331,15 +1297,15 @@ export default function StudentDashboard() {
           )}
 
           {/* Dinner Extra Row */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-xl border border-border/50 bg-secondary/10 gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-lg border border-hairline bg-sunken gap-3">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-info/10 text-info">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
                 <Moon className="h-4 w-4" />
               </div>
               <div>
-                <p className="font-semibold font-bengali text-sm">ডিনার অতিরিক্ত (Dinner Extra)</p>
+                <p className="font-semibold font-bengali text-sm text-ink">ডিনার অতিরিক্ত (Dinner Extra)</p>
                 {tomorrowExtraDinner && (
-                  <p className="text-xs text-muted-foreground font-bengali mt-0.5">
+                  <p className="text-xs text-ink-muted font-bengali mt-0.5">
                     মোট মিল: {tomorrowExtraDinner.quantity * tomorrowExtraDinner.meal_count_equivalent} মিল {tomorrowExtraDinner.is_feast_day ? '(Feast Day ×3)' : ''}
                   </p>
                 )}
@@ -1351,20 +1317,20 @@ export default function StudentDashboard() {
                 type="button"
                 variant="outline"
                 size="icon"
-                className="h-11 w-11 sm:h-8 sm:w-8 rounded-lg"
+                className="h-11 w-11 rounded-full"
                 onClick={() => handleDecTomorrowExtra('dinner')}
                 disabled={!tomorrowExtraDinner || cutoff}
               >
                 <Minus className="h-4 w-4" />
               </Button>
-              <span className="font-bold font-bengali text-base w-6 text-center">
+              <span className="font-bold font-data tabular text-base w-6 text-center text-ink">
                 {tomorrowExtraDinner?.quantity || 0}
               </span>
               <Button
                 type="button"
                 variant="outline"
                 size="icon"
-                className="h-11 w-11 sm:h-8 sm:w-8 rounded-lg"
+                className="h-11 w-11 rounded-full"
                 onClick={() => handleIncTomorrowExtra('dinner')}
                 disabled={cutoff}
               >
@@ -1375,7 +1341,7 @@ export default function StudentDashboard() {
           
           {/* Dinner Extra Item Badges */}
           {tomorrowExtraDinner && (
-            <div className="text-xs font-bengali text-muted-foreground bg-secondary/5 p-2 rounded-lg border border-dashed flex items-center justify-between gap-1.5 flex-wrap">
+            <div className="text-xs font-bengali text-ink-muted bg-sunken p-2 rounded-lg border border-hairline flex items-center justify-between gap-1.5 flex-wrap">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span>আইটেম:</span>
                 {tomorrowExtraDinner.extra_option ? (
@@ -1389,13 +1355,13 @@ export default function StudentDashboard() {
                     ));
                   })()
                 ) : (
-                  <span className="text-destructive font-semibold">কোনো আইটেম বাছাই করা হয়নি</span>
+                  <span className="text-danger font-semibold">কোনো আইটেম বাছাই করা হয়নি</span>
                 )}
               </div>
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-6 px-2 text-[11px] text-primary font-bengali gap-1 hover:bg-primary/5"
+                className="h-6 px-2 text-[11px] text-brand-700 font-bengali gap-1 hover:bg-brand-50"
                 onClick={() => openEditExtraDialog(tomorrowExtraDinner)}
                 disabled={cutoff}
               >
@@ -1405,36 +1371,36 @@ export default function StudentDashboard() {
           )}
 
           {myExtraMeals.length > 0 && (
-            <div className="space-y-2 pt-2 border-t border-border/40">
-              <Label className="font-bengali text-xs text-muted-foreground">এই মাসের অতিরিক্ত মিলের তালিকা:</Label>
-              <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+            <div className="pt-2 border-t border-hairline">
+              <Label className="font-bengali text-xs text-ink-muted">এই মাসের অতিরিক্ত মিলের তালিকা:</Label>
+              <div className="max-h-40 overflow-y-auto pr-1">
                 {myExtraMeals.map(em => (
-                  <div key={em.id} className="flex justify-between items-center text-sm p-3 rounded-xl bg-secondary/35 border border-border/30 gap-2 transition-all hover:bg-secondary/50">
-                    <span className="font-bengali flex-1 text-xs">
+                  <div key={em.id} className="flex items-center justify-between gap-2 border-b border-hairline py-3 text-sm last:border-b-0">
+                    <span className="font-bengali flex-1 text-xs text-ink">
                       {em.meal_type === 'lunch' ? '🌞 লাঞ্চ' : '🌙 ডিনার'} × {em.quantity}
-                      {em.is_feast_day && <Badge variant="destructive" className="ml-1 text-[9px] px-1 py-0">Feast ×3</Badge>}
+                      {em.is_feast_day && <Badge variant="secondary" className="ml-1 text-[9px] px-1 py-0">Feast ×3</Badge>}
                       {em.extra_option && (() => {
                         const items = em.extra_option.split(',').map((s: string) => s.trim()).filter(Boolean);
                         const counts = items.reduce((acc: Record<string, number>, v: string) => { acc[v] = (acc[v] || 0) + 1; return acc; }, {});
                         const label = Object.entries(counts).map(([v, c]) => `${EXTRA_LABEL_MAP[v] || v}${(c as number) > 1 ? `×${c}` : ''}`).join(', ');
-                        return <span className="ml-1 text-[10px] text-muted-foreground">[{label}]</span>;
+                        return <span className="ml-1 font-data text-[10px] tabular text-ink-muted">[{label}]</span>;
                       })()}
-                      {em.reason && <span className="text-muted-foreground ml-1 font-bengali">({em.reason})</span>}
-                      <span className="text-muted-foreground ml-1 font-semibold font-bengali">= {em.quantity * em.meal_count_equivalent} মিল</span>
+                      {em.reason && <span className="text-ink-muted ml-1 font-bengali">({em.reason})</span>}
+                      <span className="text-ink-muted ml-1 font-semibold font-bengali">= {em.quantity * em.meal_count_equivalent} মিল</span>
                     </span>
                     <div className="flex items-center gap-1">
-                      <span className="text-[10px] text-muted-foreground whitespace-nowrap">{format(new Date(em.meal_date), 'dd MMM')}</span>
+                      <span className="font-data text-[10px] tabular text-ink-muted whitespace-nowrap">{format(new Date(em.meal_date), 'dd MMM')}</span>
                       {canEditExtraMeal(em.meal_date) ? (
                         <>
                           <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => openEditExtraDialog(em)}>
                             <Edit2 className="h-3 w-3" />
                           </Button>
                           <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => deleteExtraMeal(em.id, em.meal_date)}>
-                            <Trash2 className="h-3 w-3 text-destructive" />
+                            <Trash2 className="h-3 w-3 text-danger" />
                           </Button>
                         </>
                       ) : (
-                        <Badge variant="outline" className="text-[9px] font-bengali py-0 px-1">লক</Badge>
+                        <Badge variant="outline" className="border-hairline text-[9px] font-bengali text-ink-muted py-0 px-1">লক</Badge>
                       )}
                     </div>
                   </div>
@@ -1446,62 +1412,62 @@ export default function StudentDashboard() {
       </Card>
 
       {/* Vacation / Custom Off Date Range Card */}
-      <Card className="border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm rounded-2xl overflow-hidden">
-        <CardHeader className="border-b border-slate-100 dark:border-slate-800/80 pb-3">
-          <CardTitle className="font-bengali flex items-center gap-2 text-base sm:text-lg text-slate-900 dark:text-slate-100">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
+      <Card className="border border-hairline bg-surface shadow-xs rounded-lg overflow-hidden">
+        <CardHeader className="border-b border-hairline pb-3">
+          <CardTitle className="font-bengali flex items-center gap-2 text-base sm:text-lg text-ink">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-warning-bg text-warning">
               <Clock className="h-4 w-4" />
             </div>
             <span>ছুটি / মিল অফ ডেট রেঞ্জ</span>
           </CardTitle>
-          <p className="text-xs text-slate-500 font-bengali">নির্দিষ্ট ডেট রেঞ্জের মধ্যে আপনার মিল স্বয়ংক্রিয়ভাবে বন্ধ থাকবে।</p>
+          <p className="text-xs text-ink-muted font-bengali">নির্দিষ্ট ডেট রেঞ্জের মধ্যে আপনার মিল স্বয়ংক্রিয়ভাবে বন্ধ থাকবে।</p>
         </CardHeader>
         <CardContent className="space-y-4 pt-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label className="font-bengali text-xs">ছুটি শুরু</Label>
+              <Label className="font-bengali text-xs text-ink-secondary">ছুটি শুরু</Label>
               <Input
                 type="date"
                 value={newOffStart}
                 onChange={e => setNewOffStart(e.target.value)}
-                className="font-bengali text-sm bg-background/50 min-h-[44px]"
+                className="font-bengali text-sm bg-sunken min-h-[44px]"
               />
             </div>
             <div>
-              <Label className="font-bengali text-xs">ছুটি শেষ</Label>
+              <Label className="font-bengali text-xs text-ink-secondary">ছুটি শেষ</Label>
               <Input
                 type="date"
                 value={newOffEnd}
                 onChange={e => setNewOffEnd(e.target.value)}
-                className="font-bengali text-sm bg-background/50 min-h-[44px]"
+                className="font-bengali text-sm bg-sunken min-h-[44px]"
               />
             </div>
           </div>
           <Button
             onClick={addOffPeriod}
             disabled={savingOffPeriod}
-            className="w-full font-bengali gap-1 bg-gradient-to-r from-warning to-warning/80 hover:from-warning/90 hover:to-warning/70 text-black font-semibold"
+            className="w-full font-bengali gap-1 font-semibold"
           >
             {savingOffPeriod ? 'প্রসেসিং হচ্ছে...' : 'ছুটি/অফ চালু করুন'}
           </Button>
 
           {offPeriods.length > 0 && (
-            <div className="space-y-2 pt-2 border-t border-border/40">
-              <Label className="font-bengali text-xs text-muted-foreground">আপনার সক্রিয় ছুটিসমূহ:</Label>
-              <div className="space-y-1.5 max-h-40 overflow-y-auto">
+            <div className="pt-2 border-t border-hairline">
+              <Label className="font-bengali text-xs text-ink-muted">আপনার সক্রিয় ছুটিসমূহ:</Label>
+              <div className="max-h-40 overflow-y-auto">
                 {offPeriods.map((p: any) => {
                   const sD = new Date(p.start_date + 'T00:00:00');
                   const eD = new Date(p.end_date + 'T00:00:00');
                   const days = Math.round((eD.getTime() - sD.getTime()) / (1000 * 3600 * 24)) + 1;
                   return (
-                    <div key={p.id} className="flex justify-between items-center text-sm p-3 rounded-xl bg-warning/5 border border-warning/20 gap-2 transition-all hover:bg-warning/10">
-                      <span className="font-bengali flex-1 text-xs">
-                        🏝️ <strong>{format(sD, 'dd MMM')}</strong> হতে <strong>{format(eD, 'dd MMM yyyy')}</strong> ({days} দিন)
+                    <div key={p.id} className="flex items-center justify-between gap-2 border-b border-hairline py-3 text-sm last:border-b-0">
+                      <span className="font-bengali flex-1 text-xs text-ink">
+                        🏝️ <strong className="font-data tabular">{format(sD, 'dd MMM')}</strong> হতে <strong className="font-data tabular">{format(eD, 'dd MMM yyyy')}</strong> ({days} দিন)
                       </span>
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="h-6 w-6 hover:bg-destructive/15 text-destructive"
+                        className="h-6 w-6 hover:bg-danger-bg text-danger"
                         onClick={() => deleteOffPeriod(p.id, p.start_date, p.end_date)}
                       >
                         <Trash2 className="h-3 w-3" />
@@ -1515,43 +1481,83 @@ export default function StudentDashboard() {
         </CardContent>
       </Card>
 
-      {/* ── Stats Metric Cards (Clean & High Contrast) ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+      {/* ── Stat strip (Stripe pattern: big number, small label, one delta line) ── */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { icon: Utensils, value: monthStats.totalMeals, label: 'মোট মিল', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/50' },
-          { icon: TrendingUp, value: `৳${monthStats.mealRate.toFixed(2)}`, label: 'মিল রেট', color: 'text-sky-600 dark:text-sky-400', bg: 'bg-sky-50 dark:bg-sky-950/50' },
-          { icon: Wallet, value: `৳${Math.abs(monthStats.carryForward).toFixed(0)}`, label: monthStats.carryForward > 0 ? 'আগের বকেয়া' : monthStats.carryForward < 0 ? 'আগের অতিরিক্ত' : 'আগের ব্যালেন্স', color: monthStats.carryForward > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-300', bg: monthStats.carryForward > 0 ? 'bg-rose-50 dark:bg-rose-950/50' : 'bg-slate-100 dark:bg-slate-800/50' },
-          { icon: Wallet, value: `৳${monthStats.totalPaid}`, label: 'জমা দিয়েছি', color: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-50 dark:bg-emerald-950/50' },
-          { icon: Wallet, value: `৳${Math.abs(monthStats.totalDue).toFixed(0)}`, label: monthStats.totalDue > 0 ? 'বর্তমান বকেয়া' : 'পাবে', color: monthStats.totalDue > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-emerald-600 dark:text-emerald-400', bg: monthStats.totalDue > 0 ? 'bg-rose-50 dark:bg-rose-950/50' : 'bg-emerald-50 dark:bg-emerald-950/50' },
+          { value: `${monthStats.totalMeals}`, label: 'মোট মিল', delta: `এর মধ্যে এক্সট্রা ${extraMealTotal} মিল`, tone: 'text-ink' },
+          { value: `৳${monthStats.mealRate.toFixed(2)}`, label: 'মিল রেট', delta: 'প্রতি মিল', tone: 'text-ink' },
+          { value: `৳${monthStats.totalPaid}`, label: 'জমা দিয়েছি', delta: 'এই মাসে জমা', tone: 'text-ink' },
+          {
+            value: `৳${Math.abs(monthStats.totalDue).toFixed(0)}`,
+            label: monthStats.totalDue > 0 ? 'বর্তমান বকেয়া' : 'পাবে',
+            delta: monthStats.carryForward > 0
+              ? `আগের বকেয়া ৳${Math.abs(monthStats.carryForward).toFixed(0)} সহ`
+              : monthStats.carryForward < 0
+                ? `আগের অতিরিক্ত ৳${Math.abs(monthStats.carryForward).toFixed(0)} বাদে`
+                : 'আগের কোনো বকেয়া নেই',
+            tone: monthStats.totalDue > 0 ? 'text-danger' : 'text-brand-700',
+          },
         ].map((stat, i) => (
-          <div key={i} className={`bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl p-4 shadow-xs flex flex-col justify-between ${i === 4 ? 'col-span-2 sm:col-span-1' : ''}`}>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-medium font-bengali text-slate-500 dark:text-slate-400">{stat.label}</span>
-              <div className={`h-7 w-7 rounded-lg ${stat.bg} flex items-center justify-center ${stat.color}`}>
-                <stat.icon className="h-3.5 w-3.5" />
-              </div>
-            </div>
-            <p className={`text-xl sm:text-2xl font-bold font-mono tracking-tight ${stat.color}`}>{stat.value}</p>
+          <div key={i} className="bg-surface border border-hairline rounded-lg p-4 shadow-xs">
+            <p className={`font-data text-[32px] leading-9 font-bold tabular ${stat.tone}`}>{stat.value}</p>
+            <p className="mt-1 font-bengali text-[13px] font-medium text-ink-secondary">{stat.label}</p>
+            <p className="mt-0.5 font-bengali text-xs text-ink-muted">{stat.delta}</p>
           </div>
         ))}
       </div>
 
+      {/* ── Extra Options Checklist ── */}
+      <Card className="border border-hairline bg-surface shadow-xs rounded-lg overflow-hidden">
+        <CardContent className="p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <Label className="font-bengali font-semibold text-sm text-ink">
+              🍳 Extra Option <span className="text-[11px] font-normal text-ink-muted">(ঐচ্ছিক — প্রয়োজন অনুযায়ী বাছাই করুন)</span>
+            </Label>
+            {selectedExtras.length > 0 && (
+              <span className="text-[11px] text-brand-700 font-medium font-bengali">
+                {selectedExtras.length}টি বাছাই করা হয়েছে
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {EXTRA_OPTIONS.map(o => (
+              <label
+                key={o.value}
+                className={`press flex items-center gap-2 min-h-[44px] p-2.5 rounded-md border text-xs cursor-pointer transition-colors duration-200 ${
+                  selectedExtras.includes(o.value)
+                    ? 'bg-brand-100 border-brand-700 text-brand-700'
+                    : 'bg-surface border-hairline text-ink-secondary hover:border-border-strong'
+                }`}
+              >
+                <Checkbox
+                  checked={selectedExtras.includes(o.value)}
+                  onCheckedChange={(checked) => toggleExtra(o.value, !!checked)}
+                  disabled={cutoff}
+                  className="rounded-md data-[state=checked]:bg-brand-700 data-[state=checked]:border-brand-700"
+                />
+                <span className="font-bengali leading-tight">{o.label}</span>
+              </label>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Meal History */}
-      <Card className="border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm rounded-2xl overflow-hidden">
-        <CardHeader className="border-b border-slate-100 dark:border-slate-800/80 pb-3">
+      <Card className="border border-hairline bg-surface shadow-xs rounded-lg overflow-hidden">
+        <CardHeader className="border-b border-hairline pb-3">
           <div className="flex items-center justify-between gap-2 cursor-pointer" onClick={() => { setShowHistory(!showHistory); if (!showHistory) fetchHistory(); }}>
-            <CardTitle className="font-bengali flex items-center gap-2 text-base sm:text-lg text-slate-900 dark:text-slate-100">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+            <CardTitle className="font-bengali flex items-center gap-2 text-base sm:text-lg text-ink">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sunken text-ink-secondary">
                 <History className="h-4 w-4" />
               </div>
               <span>মিল হিস্ট্রি</span>
             </CardTitle>
-            <Badge variant="outline" className="font-bengali text-xs border-slate-200 dark:border-slate-700">{showHistory ? 'বন্ধ করুন' : 'দেখুন'}</Badge>
+            <Badge variant="outline" className="font-bengali text-xs border-hairline text-ink-secondary">{showHistory ? 'বন্ধ করুন' : 'দেখুন'}</Badge>
           </div>
           {showHistory && allMonths.length > 0 && (
             <div className="mt-3" onClick={(e) => e.stopPropagation()}>
               <Select value={historyMonthId} onValueChange={(v) => { setHistoryMonthId(v); fetchHistory(v); }}>
-                <SelectTrigger className="w-full font-bengali text-sm">
+                <SelectTrigger className="w-full font-bengali text-sm bg-sunken">
                   <SelectValue placeholder="মাস নির্বাচন করুন" />
                 </SelectTrigger>
                 <SelectContent>
@@ -1572,16 +1578,16 @@ export default function StudentDashboard() {
         </CardHeader>
         {showHistory && (
           <CardContent className="animate-fade-in">
-            <div className="rounded-xl border overflow-auto">
+            <div className="rounded-lg border border-hairline overflow-auto bg-surface">
               <Table className="min-w-[560px]">
-                <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-white dark:[&_th]:bg-slate-900">
+                <TableHeader className="[&_th]:sticky [&_th]:top-0 [&_th]:z-10 [&_th]:bg-sunken">
                   <TableRow>
-                    <TableHead className="font-bengali text-xs">তারিখ</TableHead>
-                    <TableHead className="font-bengali text-xs text-center">বার</TableHead>
+                    <TableHead className="font-bengali text-xs text-ink-secondary">তারিখ</TableHead>
+                    <TableHead className="font-bengali text-xs text-center text-ink-secondary">বার</TableHead>
                     <TableHead className="text-center text-xs"><Sun className="h-3 w-3 mx-auto" /></TableHead>
                     <TableHead className="text-center text-xs"><Moon className="h-3 w-3 mx-auto" /></TableHead>
-                    <TableHead className="font-bengali text-xs">Extra</TableHead>
-                    <TableHead className="font-bengali text-xs text-center">মোট</TableHead>
+                    <TableHead className="font-bengali text-xs text-ink-secondary">Extra</TableHead>
+                    <TableHead className="font-bengali text-xs text-center text-ink-secondary">মোট</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -1607,7 +1613,7 @@ export default function StudentDashboard() {
 
                     if (sortedDates.length === 0 && allDates.size === 0) {
                       return (
-                        <TableRow><TableCell colSpan={6} className="text-center text-muted-foreground font-bengali py-4">এই মাসে কোনো মিল নেই</TableCell></TableRow>
+                        <TableRow><TableCell colSpan={6} className="text-center text-ink-muted font-bengali py-4">এই মাসে কোনো মিল নেই</TableCell></TableRow>
                       );
                     }
 
@@ -1624,18 +1630,18 @@ export default function StudentDashboard() {
                       const dayTotal = regCount + exCount;
 
                       return (
-                        <TableRow key={dateStr} className={isFeast ? 'bg-destructive/5' : ''}>
-                          <TableCell className="text-xs py-1.5">{format(d, 'dd/MM')}</TableCell>
-                          <TableCell className="text-center text-xs py-1.5 font-bengali">{DAY_NAMES_BN[dayIdx]}</TableCell>
+                        <TableRow key={dateStr} className={isFeast ? 'bg-sunken' : ''}>
+                          <TableCell className="font-data text-xs tabular py-1.5 text-ink">{format(d, 'dd/MM')}</TableCell>
+                          <TableCell className="text-center text-xs py-1.5 font-bengali text-ink-secondary">{DAY_NAMES_BN[dayIdx]}</TableCell>
                           <TableCell className="text-center py-1.5">
-                            {m.lunch ? <span className="text-primary font-bold">✓</span> : <span className="text-muted-foreground">—</span>}
+                            {m.lunch ? <span className="text-brand-700 font-bold">✓</span> : <span className="text-ink-muted">—</span>}
                           </TableCell>
                           <TableCell className="text-center py-1.5">
-                            {m.dinner ? <span className="text-primary font-bold">✓</span> : <span className="text-muted-foreground">—</span>}
+                            {m.dinner ? <span className="text-brand-700 font-bold">✓</span> : <span className="text-ink-muted">—</span>}
                           </TableCell>
                           <TableCell className="text-xs py-1.5">
                             {extraLabels.length > 0 && (
-                              <div className="font-bengali text-[10px] text-muted-foreground">{extraLabels.join(', ')}</div>
+                              <div className="font-bengali text-[10px] text-ink-muted">{extraLabels.join(', ')}</div>
                             )}
                             {dayExtras.map(de => {
                               const equiv = getExtraMealEquivalent(de);
@@ -1648,7 +1654,7 @@ export default function StudentDashboard() {
                             })}
                           </TableCell>
                           <TableCell className="text-center py-1.5">
-                            <Badge variant={isFeast ? 'destructive' : 'outline'} className="text-[10px] font-bold">{dayTotal}</Badge>
+                            <Badge variant="outline" className="border-hairline font-data text-[10px] font-bold tabular text-ink">{dayTotal}</Badge>
                           </TableCell>
                         </TableRow>
                       );
@@ -1671,17 +1677,17 @@ export default function StudentDashboard() {
               const due = cost + carry - paid;
               return (
                 <div className="mt-3 space-y-2">
-                  <div className="p-3 rounded-xl border border-primary/30 bg-gradient-to-r from-primary/5 to-accent/5 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                    <div><p className="text-[10px] text-muted-foreground font-bengali">রেগুলার মিল</p><p className="font-bold text-primary">{regTotal}</p></div>
-                    <div><p className="text-[10px] text-muted-foreground font-bengali">এক্সট্রা মিল</p><p className="font-bold text-accent-foreground">{exTotal}</p></div>
-                    <div><p className="text-[10px] text-muted-foreground font-bengali">মোট মিল</p><p className="font-bold text-lg text-primary">{effective}{historyStats.mealCountOverride !== null && <span className="text-[9px] text-info ml-1">(এডমিন)</span>}</p></div>
-                    <div><p className="text-[10px] text-muted-foreground font-bengali">মিল রেট</p><p className="font-bold text-info">৳{rate.toFixed(2)}</p></div>
+                  <div className="p-3 rounded-lg border border-hairline bg-sunken grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                    <div><p className="text-[10px] text-ink-muted font-bengali">রেগুলার মিল</p><p className="font-bold font-data tabular text-brand-700">{regTotal}</p></div>
+                    <div><p className="text-[10px] text-ink-muted font-bengali">এক্সট্রা মিল</p><p className="font-bold font-data tabular text-ink">{exTotal}</p></div>
+                    <div><p className="text-[10px] text-ink-muted font-bengali">মোট মিল</p><p className="font-bold font-data tabular text-lg text-brand-700">{effective}{historyStats.mealCountOverride !== null && <span className="text-[9px] text-ink-muted ml-1">(এডমিন)</span>}</p></div>
+                    <div><p className="text-[10px] text-ink-muted font-bengali">মিল রেট</p><p className="font-bold font-data tabular text-ink">৳{rate.toFixed(2)}</p></div>
                   </div>
-                  <div className="p-3 rounded-xl border border-accent/30 bg-gradient-to-r from-accent/5 to-primary/5 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                    <div><p className="text-[10px] text-muted-foreground font-bengali">মোট খরচ{historyStats.extraCharge > 0 && <span className="text-[9px] text-accent-foreground"> (+৳{historyStats.extraCharge})</span>}</p><p className="font-bold text-destructive">৳{cost.toFixed(0)}</p></div>
-                    <div><p className="text-[10px] text-muted-foreground font-bengali">{carry > 0 ? 'আগের বকেয়া' : carry < 0 ? 'আগের অতিরিক্ত' : 'আগের ব্যালেন্স'}</p><p className={`font-bold ${carry > 0 ? 'text-destructive' : 'text-primary'}`}>৳{Math.abs(carry).toFixed(0)}</p></div>
-                    <div><p className="text-[10px] text-muted-foreground font-bengali">জমা দিয়েছি</p><p className="font-bold text-primary">৳{paid.toFixed(0)}</p></div>
-                    <div><p className="text-[10px] text-muted-foreground font-bengali">{due > 0 ? 'বকেয়া' : 'পাবে'}</p><p className={`font-bold text-lg ${due > 0 ? 'text-destructive' : 'text-primary'}`}>৳{Math.abs(due).toFixed(0)}</p></div>
+                  <div className="p-3 rounded-lg border border-hairline bg-surface grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                    <div><p className="text-[10px] text-ink-muted font-bengali">মোট খরচ{historyStats.extraCharge > 0 && <span className="text-[9px] text-ink-muted"> (+৳{historyStats.extraCharge})</span>}</p><p className="font-bold font-data tabular text-danger">৳{cost.toFixed(0)}</p></div>
+                    <div><p className="text-[10px] text-ink-muted font-bengali">{carry > 0 ? 'আগের বকেয়া' : carry < 0 ? 'আগের অতিরিক্ত' : 'আগের ব্যালেন্স'}</p><p className={`font-bold font-data tabular ${carry > 0 ? 'text-danger' : 'text-brand-700'}`}>৳{Math.abs(carry).toFixed(0)}</p></div>
+                    <div><p className="text-[10px] text-ink-muted font-bengali">জমা দিয়েছি</p><p className="font-bold font-data tabular text-brand-700">৳{paid.toFixed(0)}</p></div>
+                    <div><p className="text-[10px] text-ink-muted font-bengali">{due > 0 ? 'বকেয়া' : 'পাবে'}</p><p className={`font-bold font-data tabular text-lg ${due > 0 ? 'text-danger' : 'text-brand-700'}`}>৳{Math.abs(due).toFixed(0)}</p></div>
                   </div>
                 </div>
               );
@@ -1692,17 +1698,17 @@ export default function StudentDashboard() {
 
       {/* Extra Item Selection Dialog */}
       <Dialog open={showExtraItemDialog} onOpenChange={(open) => { setShowExtraItemDialog(open); if (!open) setEditingExtraMealId(null); }}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-sm bg-surface border-hairline rounded-[20px] shadow-md">
           <DialogHeader>
-            <DialogTitle className="font-bengali">🍳 {editingExtraMealId ? 'এক্সট্রা মিল এডিট' : 'এক্সট্রা মিলের আইটেম বাছুন'}</DialogTitle>
-            <DialogDescription className="font-bengali text-xs">
+            <DialogTitle className="font-bengali text-ink">🍳 {editingExtraMealId ? 'এক্সট্রা মিল এডিট' : 'এক্সট্রা মিলের আইটেম বাছুন'}</DialogTitle>
+            <DialogDescription className="font-bengali text-xs text-ink-muted">
               এক্সট্রা {extraMealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার'} × {extraQuantity} serving — ঠিক {parseInt(extraQuantity) || 0}টি আইটেম বাছুন
             </DialogDescription>
           </DialogHeader>
           {editingExtraMealId && (
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <Label className="font-bengali text-xs">ধরন</Label>
+                <Label className="font-bengali text-xs text-ink-secondary">ধরন</Label>
                 <Select value={extraMealType} onValueChange={setExtraMealType}>
                   <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -1712,7 +1718,7 @@ export default function StudentDashboard() {
                 </Select>
               </div>
               <div>
-                <Label className="font-bengali text-xs">কয়টি</Label>
+                <Label className="font-bengali text-xs text-ink-secondary">কয়টি</Label>
                 <Input type="number" min="1" max="10" value={extraQuantity} onChange={e => setExtraQuantity(e.target.value)} className="h-8 text-xs" />
               </div>
             </div>
@@ -1721,12 +1727,12 @@ export default function StudentDashboard() {
             {EXTRA_OPTIONS.map(o => {
               const count = pendingExtraOption.filter(v => v === o.value).length;
               return (
-                <div key={o.value} className={`flex items-center justify-between gap-2 p-2.5 rounded-lg border ${count > 0 ? 'border-primary/40 bg-primary/5' : 'border-transparent hover:border-accent/20 hover:bg-accent/10'}`}>
+                <div key={o.value} className={`press flex items-center justify-between gap-2 p-2.5 rounded-lg border ${count > 0 ? 'border-brand-700 bg-brand-100 text-brand-700' : 'border-hairline hover:border-border-strong hover:bg-sunken'}`}>
                   <span className="font-bengali text-sm">{o.label}</span>
                   <div className="flex items-center gap-2">
-                    <Button type="button" size="icon" variant="outline" className="h-10 w-10 sm:h-7 sm:w-7" onClick={() => decExtraItem(o.value)} disabled={count === 0}>−</Button>
-                    <span className="w-6 text-center font-bold text-sm">{count}</span>
-                    <Button type="button" size="icon" variant="outline" className="h-10 w-10 sm:h-7 sm:w-7" onClick={() => incExtraItem(o.value)}>+</Button>
+                    <Button type="button" size="icon" variant="outline" className="h-11 w-11 rounded-full" onClick={() => decExtraItem(o.value)} disabled={count === 0}>−</Button>
+                    <span className="w-6 text-center font-bold font-data tabular text-sm">{count}</span>
+                    <Button type="button" size="icon" variant="outline" className="h-11 w-11 rounded-full" onClick={() => incExtraItem(o.value)}>+</Button>
                   </div>
                 </div>
               );
@@ -1737,7 +1743,7 @@ export default function StudentDashboard() {
             const sel = pendingExtraOption.length;
             const match = sel === qty;
             return (
-              <div className={`text-xs font-bengali p-2 rounded-md border ${match ? 'bg-primary/5 border-primary/30 text-primary' : 'bg-destructive/5 border-destructive/30 text-destructive'}`}>
+              <div className={`text-xs font-bengali p-2 rounded-md border ${match ? 'bg-brand-50 border-brand-700/30 text-brand-700' : 'bg-danger-bg border-danger/30 text-danger'}`}>
                 নির্বাচিত: {sel}টি / প্রয়োজন: {qty}টি {match ? '✓' : '✗'}
               </div>
             );
@@ -1746,13 +1752,13 @@ export default function StudentDashboard() {
             <div className="flex flex-wrap gap-1.5">
               {EXTRA_OPTIONS.filter(o => pendingExtraOption.includes(o.value)).map(o => {
                 const count = pendingExtraOption.filter(v => v === o.value).length;
-                return <Badge key={o.value} className="font-bengali text-xs bg-accent/15 text-accent-foreground border-accent/30">{o.label} × {count}</Badge>;
+                return <Badge key={o.value} className="font-bengali text-xs bg-brand-100 text-brand-700 border-brand-700/30">{o.label} × {count}</Badge>;
               })}
             </div>
           )}
           <div className="flex gap-2 pt-2">
             <Button variant="outline" className="flex-1 font-bengali" onClick={() => { setShowExtraItemDialog(false); setEditingExtraMealId(null); }}>বাতিল</Button>
-            <Button className="flex-1 font-bengali bg-gradient-to-r from-primary to-primary/80" onClick={confirmAddExtraMeal}>
+            <Button className="flex-1 font-bengali" onClick={confirmAddExtraMeal}>
               <Check className="h-4 w-4 mr-1" /> {editingExtraMealId ? 'আপডেট' : 'নিশ্চিত'}
             </Button>
           </div>
@@ -1760,17 +1766,17 @@ export default function StudentDashboard() {
       </Dialog>
 
       {/* ── Mobile quick-action bar (phones only) ── */}
-      <div className="fixed inset-x-0 bottom-0 z-40 md:hidden border-t border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md">
+      <div className="fixed inset-x-0 bottom-0 z-40 md:hidden rounded-t-[20px] border-t border-hairline bg-surface/95 backdrop-blur-md shadow-md">
         <div className="grid grid-cols-2 gap-2 px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
           <button
             type="button"
             onClick={() => handleMealRowToggle('lunch')}
             disabled={cutoff}
             aria-pressed={todayMeal?.lunch || false}
-            className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-xl font-bengali transition-colors disabled:opacity-50 ${
+            className={`press flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl font-bengali transition-colors duration-200 disabled:opacity-50 ${
               todayMeal?.lunch
-                ? 'bg-emerald-600 text-white'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                ? 'bg-brand-700 text-primary-foreground'
+                : 'bg-sunken text-ink-secondary'
             }`}
           >
             <Sun className="h-5 w-5" />
@@ -1781,10 +1787,10 @@ export default function StudentDashboard() {
             onClick={() => handleMealRowToggle('dinner')}
             disabled={cutoff}
             aria-pressed={todayMeal?.dinner || false}
-            className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 rounded-xl font-bengali transition-colors disabled:opacity-50 ${
+            className={`press flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-xl font-bengali transition-colors duration-200 disabled:opacity-50 ${
               todayMeal?.dinner
-                ? 'bg-indigo-600 text-white'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                ? 'bg-brand-700 text-primary-foreground'
+                : 'bg-sunken text-ink-secondary'
             }`}
           >
             <Moon className="h-5 w-5" />

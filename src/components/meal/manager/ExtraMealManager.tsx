@@ -218,13 +218,13 @@ export default function ExtraMealManager() {
   };
 
   return (
-    <div className="space-y-6 page-enter stagger-children">
+    <div className="space-y-6">
       {/* Add Form */}
-      <Card className="holo-card card-hover overflow-hidden">
-        <CardHeader className="bg-gradient-to-r from-primary/5 to-transparent">
-          <CardTitle className="font-bengali flex items-center gap-2 gradient-text-hero">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 animate-float">
-              <Plus className="h-4 w-4 text-primary" />
+      <Card className="overflow-hidden">
+        <CardHeader className="">
+          <CardTitle className="font-bengali flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50">
+              <Plus className="h-4 w-4 text-brand-700" />
             </div>
             Extra মিল যোগ করুন
           </CardTitle>
@@ -294,7 +294,7 @@ export default function ExtraMealManager() {
                   {EXTRA_OPTIONS_LIST.map(o => {
                     const count = addExtraOptions.filter(v => v === o.value).length;
                     return (
-                      <div key={o.value} className="flex items-center justify-between gap-2 p-1.5 rounded hover:bg-accent/10 text-xs">
+                      <div key={o.value} className="flex items-center justify-between gap-2 p-1.5 rounded hover:bg-brand-50 text-xs">
                         <span className="font-bengali">{o.label}</span>
                         <div className="flex items-center gap-1">
                           <Button type="button" size="icon" variant="outline" className="h-6 w-6" onClick={() => decAddExtra(o.value)} disabled={count === 0}>−</Button>
@@ -308,7 +308,7 @@ export default function ExtraMealManager() {
               </Popover>
             </div>
             <div className="flex items-end">
-              <Button onClick={addExtraMeal} className="w-full font-bengali gap-1 bg-gradient-to-r from-primary to-primary/80" disabled={!selectedMember}>
+              <Button onClick={addExtraMeal} className="w-full font-bengali gap-1 " disabled={!selectedMember}>
                 <Plus className="h-4 w-4" /> যোগ করুন
               </Button>
             </div>
@@ -320,8 +320,8 @@ export default function ExtraMealManager() {
             const mult = isFeast ? 3 : 1;
             const total = q * mult;
             return (
-              <div className={`p-3 rounded-xl border ${isFeast ? 'bg-destructive/5 border-destructive/30' : 'bg-primary/5 border-primary/30'}`}>
-                <p className={`text-sm font-bengali ${isFeast ? 'text-destructive' : 'text-primary'}`}>
+              <div className={`p-3 rounded-xl border ${isFeast ? 'bg-danger-bg border-hairline' : 'bg-brand-50 border-hairline'}`}>
+                <p className={`text-sm font-bengali ${isFeast ? 'text-destructive' : 'text-brand-700'}`}>
                   {isFeast ? '🎉 Feast Day: ' : '📊 হিসাব: '}
                   <strong>{q} serving × {mult}</strong> = <strong>{total} মিল</strong> যোগ হবে
                 </p>
@@ -332,11 +332,11 @@ export default function ExtraMealManager() {
       </Card>
 
       {/* List */}
-      <Card className="card-hover overflow-hidden">
-        <CardHeader className="bg-gradient-to-r from-primary/5 to-transparent">
+      <Card className="overflow-hidden">
+        <CardHeader className="">
           <CardTitle className="font-bengali flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
-              <Utensils className="h-4 w-4 text-primary" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50">
+              <Utensils className="h-4 w-4 text-brand-700" />
             </div>
             এই মাসের Extra মিল তালিকা
             <Badge variant="outline" className="ml-auto">{extras.length}টি</Badge>
@@ -456,7 +456,7 @@ export default function ExtraMealManager() {
                             {EXTRA_OPTIONS_LIST.map(o => {
                               const count = editState.extraOptions.filter(v => v === o.value).length;
                               return (
-                                <div key={o.value} className="flex items-center justify-between gap-2 p-1.5 rounded hover:bg-accent/10 text-xs">
+                                <div key={o.value} className="flex items-center justify-between gap-2 p-1.5 rounded hover:bg-brand-50 text-xs">
                                   <span className="font-bengali">{o.label}</span>
                                   <div className="flex items-center gap-1">
                                     <Button type="button" size="icon" variant="outline" className="h-6 w-6" onClick={() => decEditExtra(o.value)} disabled={count === 0}>−</Button>
@@ -485,7 +485,7 @@ export default function ExtraMealManager() {
                         {editingId === e.id ? (
                           <>
                             <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => updateExtra(e.id)}>
-                              <Check className="h-3.5 w-3.5 text-primary" />
+                              <Check className="h-3.5 w-3.5 text-brand-700" />
                             </Button>
                             <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditingId(null)}>
                               <X className="h-3.5 w-3.5" />
@@ -493,7 +493,7 @@ export default function ExtraMealManager() {
                           </>
                         ) : (
                           <>
-                            <Button size="icon" variant="ghost" className="h-7 w-7 hover:bg-primary/10" onClick={() => startEditing(e)}>
+                            <Button size="icon" variant="ghost" className="h-7 w-7 hover:bg-brand-50" onClick={() => startEditing(e)}>
                               <Edit2 className="h-3.5 w-3.5" />
                             </Button>
                             <AdminDeleteConfirm
@@ -501,7 +501,7 @@ export default function ExtraMealManager() {
                               description="এই extra মিল মুছে ফেলতে অ্যাডমিন পাসওয়ার্ড দিন।"
                               onConfirm={() => deleteExtra(e.id)}
                               trigger={
-                                <Button size="icon" variant="ghost" className="h-7 w-7 hover:bg-destructive/10">
+                                <Button size="icon" variant="ghost" className="h-7 w-7 hover:bg-danger-bg">
                                   <Trash2 className="h-3.5 w-3.5 text-destructive" />
                                 </Button>
                               }

@@ -18,27 +18,23 @@ const queryClient = new QueryClient();
 
 function LoadingScreen() {
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-background bg-mesh">
-      <div className="relative mb-6">
-        <div className="h-14 w-14 rounded-2xl bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center shadow-xl shadow-primary/30 animate-bounce-in">
-          <svg className="h-7 w-7 text-primary-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-          </svg>
+    <div className="min-h-screen bg-canvas" role="status" aria-label="লোড হচ্ছে">
+      {/* Skeleton of the dashboard shell: header bar + 3 grey blocks */}
+      <div className="h-14 border-b border-hairline bg-canvas/80">
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:px-6">
+          <div className="skeleton h-9 w-9 shrink-0" aria-hidden="true" />
+          <div className="skeleton h-4 w-44" aria-hidden="true" />
+          <div className="skeleton ml-auto h-8 w-8" aria-hidden="true" />
         </div>
-        <div className="absolute inset-0 h-14 w-14 rounded-2xl bg-primary/20 animate-ping" style={{ animationDuration: '2s' }} />
       </div>
-      <div className="flex gap-1.5">
-        {[0, 1, 2].map(i => (
-          <div
-            key={i}
-            className="h-2.5 w-2.5 rounded-full bg-primary"
-            style={{
-              animation: 'bounce 1.4s infinite ease-in-out both',
-              animationDelay: `${i * 0.16}s`,
-            }}
-          />
-        ))}
+      <div className="mx-auto max-w-6xl space-y-4 px-4 py-6 sm:px-6">
+        <div className="skeleton h-40 w-full" aria-hidden="true" />
+        <div className="grid grid-cols-2 gap-4">
+          <div className="skeleton h-24 w-full" aria-hidden="true" />
+          <div className="skeleton h-24 w-full" aria-hidden="true" />
+        </div>
       </div>
+      <span className="sr-only">লোড হচ্ছে...</span>
     </div>
   );
 }

@@ -123,10 +123,10 @@ export default function ExcelExport() {
   };
 
   return (
-    <Card className="holo-card animate-fade-in-up overflow-hidden">
+    <Card className="animate-fade-up overflow-hidden">
       <CardHeader>
-        <CardTitle className="font-bengali flex items-center gap-2 gradient-text-hero">
-          <FileSpreadsheet className="h-5 w-5 text-primary animate-float" /> এক্সপোর্ট (A4 Printable)
+        <CardTitle className="font-bengali flex items-center gap-2">
+          <FileSpreadsheet className="h-5 w-5 text-brand-700" /> এক্সপোর্ট (A4 Printable)
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -153,8 +153,8 @@ export default function ExcelExport() {
           </div>
         </div>
 
-        <div className="grid md:grid-cols-2 gap-4 stagger-children">
-          <Card className="border-2 card-hover card-shine overflow-hidden group">
+        <div className="grid md:grid-cols-2 gap-4">
+          <Card className="border border-hairline overflow-hidden group">
             <CardHeader>
               <CardTitle className="text-lg font-bengali">ছেলে (Boys)</CardTitle>
             </CardHeader>
@@ -169,7 +169,7 @@ export default function ExcelExport() {
             </CardContent>
           </Card>
 
-          <Card className="border-2 card-hover card-shine overflow-hidden group">
+          <Card className="border border-hairline overflow-hidden group">
             <CardHeader>
               <CardTitle className="text-lg font-bengali">মেয়ে (Girls)</CardTitle>
             </CardHeader>

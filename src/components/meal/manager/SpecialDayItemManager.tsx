@@ -72,12 +72,12 @@ export default function SpecialDayItemManager() {
   };
 
   return (
-    <div className="space-y-6 page-enter stagger-children">
-      <Card className="holo-card card-hover overflow-hidden">
-        <CardHeader className="bg-gradient-to-r from-primary/5 to-transparent">
-          <CardTitle className="font-bengali flex items-center gap-2 gradient-text-hero">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 animate-float">
-              <Star className="h-4 w-4 text-primary" />
+    <div className="space-y-6">
+      <Card className="overflow-hidden">
+        <CardHeader className="">
+          <CardTitle className="font-bengali flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50">
+              <Star className="h-4 w-4 text-brand-700" />
             </div>
             বিশেষ দিনের আইটেম যোগ করুন
           </CardTitle>
@@ -108,7 +108,7 @@ export default function SpecialDayItemManager() {
               </Popover>
             </div>
             <div className="flex items-end">
-              <Button onClick={addItem} className="w-full font-bengali gap-1 bg-gradient-to-r from-primary to-primary/80" disabled={!itemName.trim()}>
+              <Button onClick={addItem} className="w-full font-bengali gap-1 " disabled={!itemName.trim()}>
                 <Plus className="h-4 w-4" /> যোগ করুন
               </Button>
             </div>
@@ -116,11 +116,11 @@ export default function SpecialDayItemManager() {
         </CardContent>
       </Card>
 
-      <Card className="card-hover overflow-hidden">
-        <CardHeader className="bg-gradient-to-r from-primary/5 to-transparent">
+      <Card className="overflow-hidden">
+        <CardHeader className="">
           <CardTitle className="font-bengali flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
-              <Star className="h-4 w-4 text-primary" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-50">
+              <Star className="h-4 w-4 text-brand-700" />
             </div>
             বিশেষ দিনের আইটেম তালিকা
             <Badge variant="outline" className="ml-auto">{items.length}টি</Badge>
@@ -132,10 +132,10 @@ export default function SpecialDayItemManager() {
           ) : (
             <div className="space-y-2">
               {items.map(item => (
-                <div key={item.id} className="flex items-center justify-between p-3 rounded-xl bg-secondary/30 border border-border/50 transition-all hover:bg-secondary/50">
+                <div key={item.id} className="flex items-center justify-between p-3 rounded-xl bg-secondary/30 border border-hairline transition-all hover:bg-secondary/50">
                   <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-accent/15">
-                      <Star className="h-4 w-4 text-accent" />
+                    <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-50">
+                      <Star className="h-4 w-4 text-brand-700" />
                     </div>
                     <div>
                       <p className="font-semibold font-bengali">{item.item_name}</p>
@@ -151,7 +151,7 @@ export default function SpecialDayItemManager() {
                       description="এই বিশেষ দিনের আইটেম মুছে ফেলতে অ্যাডমিন পাসওয়ার্ড দিন।"
                       onConfirm={() => deleteItem(item.id)}
                       trigger={
-                        <Button size="icon" variant="ghost" className="h-7 w-7 hover:bg-destructive/10">
+                        <Button size="icon" variant="ghost" className="h-7 w-7 hover:bg-danger-bg">
                           <Trash2 className="h-3.5 w-3.5 text-destructive" />
                         </Button>
                       }

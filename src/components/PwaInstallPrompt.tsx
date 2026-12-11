@@ -75,17 +75,14 @@ export default function PwaInstallPrompt() {
 
   return (
     <Dialog open={show} onOpenChange={(open) => { if (!open) handleDismiss(); }}>
-      <DialogContent className="max-w-[340px] rounded-2xl border-primary/20 bg-gradient-to-br from-background via-background to-primary/5 p-0 overflow-hidden">
-        {/* Top decorative bar */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-primary via-accent to-primary" />
-        
+      <DialogContent className="max-w-[340px] rounded-xl border-hairline bg-surface p-0 overflow-hidden shadow-sm">
         <div className="p-6 space-y-5">
           <DialogHeader className="space-y-3">
             {/* Icon */}
-            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-primary/80 shadow-xl shadow-primary/30 animate-bounce-in">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-xl bg-brand-700 shadow-sm">
               <Download className="h-8 w-8 text-primary-foreground" />
             </div>
-            <DialogTitle className="text-center font-bengali text-xl font-bold gradient-text">
+            <DialogTitle className="text-center font-bengali text-xl font-bold text-ink">
               অ্যাপ ইনস্টল করুন
             </DialogTitle>
             <DialogDescription className="text-center font-bengali text-sm leading-relaxed">
@@ -95,27 +92,27 @@ export default function PwaInstallPrompt() {
 
           {isIOS ? (
             /* iOS Manual Instructions */
-            <div className="space-y-3 rounded-xl bg-muted/50 p-4 border border-border/50">
+            <div className="space-y-3 rounded-md bg-sunken p-4 border border-hairline">
               <p className="font-bengali text-sm font-semibold text-foreground">ইনস্টল করতে:</p>
               <div className="space-y-2.5">
                 <div className="flex items-start gap-3">
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-50 text-brand-700">
                     <span className="text-xs font-bold">১</span>
                   </div>
                   <p className="font-bengali text-sm text-muted-foreground flex items-center gap-1.5">
-                    নিচের <Share className="h-4 w-4 text-primary inline" /> Share বাটনে ক্লিক করুন
+                    নিচের <Share className="h-4 w-4 text-brand-700 inline" /> Share বাটনে ক্লিক করুন
                   </p>
                 </div>
                 <div className="flex items-start gap-3">
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-50 text-brand-700">
                     <span className="text-xs font-bold">২</span>
                   </div>
                   <p className="font-bengali text-sm text-muted-foreground flex items-center gap-1.5">
-                    <Plus className="h-4 w-4 text-primary inline" /> "Add to Home Screen" সিলেক্ট করুন
+                    <Plus className="h-4 w-4 text-brand-700 inline" /> "Add to Home Screen" সিলেক্ট করুন
                   </p>
                 </div>
                 <div className="flex items-start gap-3">
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand-50 text-brand-700">
                     <span className="text-xs font-bold">৩</span>
                   </div>
                   <p className="font-bengali text-sm text-muted-foreground">
@@ -128,7 +125,7 @@ export default function PwaInstallPrompt() {
             /* Android/Chrome Install Button */
             <Button
               onClick={handleInstall}
-              className="w-full h-12 rounded-xl font-bengali text-base font-bold bg-gradient-to-r from-primary to-primary/90 hover:from-primary/90 hover:to-primary shadow-lg shadow-primary/20 transition-all duration-300 hover:shadow-xl hover:shadow-primary/30 hover:scale-[1.02]"
+              className="w-full h-12 rounded-md font-bengali text-base font-bold bg-brand-700 text-primary-foreground hover:bg-brand-800 shadow-sm press"
             >
               <Download className="h-5 w-5 mr-2" />
               এখনই ইনস্টল করুন

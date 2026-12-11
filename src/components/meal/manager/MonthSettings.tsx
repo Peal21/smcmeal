@@ -582,12 +582,12 @@ export default function MonthSettings() {
   const hasActiveNextMonth = allMonths.some(m => m.id !== selectedMonthId && m.is_active);
 
   return (
-    <div className="space-y-6 page-enter stagger-children">
+    <div className="space-y-6">
       {/* Month Selector */}
-      <Card className="holo-card animate-fade-in-up overflow-hidden">
+      <Card className="animate-fade-up overflow-hidden">
         <CardHeader>
-          <CardTitle className="font-bengali flex items-center gap-2 gradient-text-hero">
-            <CalendarDays className="h-5 w-5 text-primary animate-float" /> মাস নির্বাচন
+          <CardTitle className="font-bengali flex items-center gap-2">
+            <CalendarDays className="h-5 w-5 text-brand-700" /> মাস নির্বাচন
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -634,10 +634,10 @@ export default function MonthSettings() {
 
       {/* Month Settings (for selected month) */}
       {selectedMonth && (
-        <Card className="holo-card overflow-hidden animate-fade-in-up">
+        <Card className="overflow-hidden animate-fade-up">
           <CardHeader>
-            <CardTitle className="font-bengali flex items-center gap-2 gradient-text-hero">
-              <Settings className="h-5 w-5 text-primary" style={{ animation: 'spin-slow 12s linear infinite' }} /> মাসের সেটিংস — {getMonthLabel(selectedMonth)}
+            <CardTitle className="font-bengali flex items-center gap-2">
+              <Settings className="h-5 w-5 text-brand-700" /> মাসের সেটিংস — {getMonthLabel(selectedMonth)}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -692,7 +692,7 @@ export default function MonthSettings() {
                   </div>
                   <div className="flex justify-between font-bengali">
                     <span>সক্রিয় মিল রেট:</span>
-                    <span className="font-bold text-primary">৳{displayRate.toFixed(2)}</span>
+                    <span className="font-bold text-brand-700">৳{displayRate.toFixed(2)}</span>
                   </div>
                   {parseFloat(extraCharge) > 0 && (
                     <div className="flex justify-between font-bengali">
@@ -772,7 +772,7 @@ export default function MonthSettings() {
       )}
 
       {/* Info: How billing works */}
-      <Card className="border-dashed border-primary/30">
+      <Card className="border-dashed border-hairline">
         <CardContent className="p-4">
           <h4 className="font-bengali font-bold text-sm mb-2 flex items-center gap-2">
             <History className="h-4 w-4" /> হিসাবের নিয়ম
@@ -790,14 +790,14 @@ export default function MonthSettings() {
       {!isOnlyHistoricalManager && (
         <>
           {/* Telegram */}
-          <Card className="holo-card overflow-hidden animate-fade-in-up">
+          <Card className="overflow-hidden animate-fade-up">
             <CardHeader>
-              <CardTitle className="font-bengali flex items-center gap-2 gradient-text-hero">
-                <Bot className="h-5 w-5 text-primary animate-float" /> Telegram বট ও রিমাইন্ডার ইন্টিগ্রেশন
+              <CardTitle className="font-bengali flex items-center gap-2">
+                <Bot className="h-5 w-5 text-brand-700" /> Telegram বট ও রিমাইন্ডার ইন্টিগ্রেশন
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-5 max-w-2xl">
-              <div className="flex items-center justify-between rounded-lg border border-border/50 bg-muted/30 p-3">
+              <div className="flex items-center justify-between rounded-lg border border-hairline bg-muted/30 p-3">
                 <div>
                   <Label className="font-bengali text-sm font-semibold">Telegram বট {telegramEnabled ? 'চালু' : 'বন্ধ'}</Label>
                   <p className="text-xs text-muted-foreground font-bengali mt-0.5">
@@ -814,7 +814,7 @@ export default function MonthSettings() {
                     value={telegramChatId} 
                     onChange={(e) => setTelegramChatId(e.target.value)} 
                     placeholder="-100xxxxxxxxxx" 
-                    className="font-mono text-sm"
+                    className="font-data text-sm"
                   />
                   <Button onClick={saveTelegramSettings} size="sm" className="font-bengali gap-1 shrink-0">
                     <Save className="h-4 w-4" /> সেভ করুন
@@ -826,14 +826,14 @@ export default function MonthSettings() {
               </div>
 
               {/* Webhook Connection & Testing Controls */}
-              <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-3">
+              <div className="rounded-xl border border-hairline bg-brand-50 p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-primary" />
+                    <Sparkles className="h-4 w-4 text-brand-700" />
                     <span className="font-bengali text-sm font-semibold">গ্রুপ মেসেজ Webhook কানেকশন</span>
                   </div>
                   {webhookStatus?.url && (
-                    <Badge variant="outline" className="bg-emerald-500/10 text-emerald-600 border-emerald-500/30 text-xs gap-1">
+                    <Badge variant="outline" className="bg-brand-50 text-brand-700 border-hairline text-xs gap-1">
                       <CheckCircle2 className="h-3 w-3" /> কানেক্টেড
                     </Badge>
                   )}
@@ -881,10 +881,10 @@ export default function MonthSettings() {
               </div>
 
               {/* Supported Bot Commands & Cheatsheet */}
-              <div className="rounded-xl border border-border/60 bg-muted/20 p-4 space-y-3">
+              <div className="rounded-xl border border-hairline bg-muted/20 p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="font-bengali text-sm font-semibold flex items-center gap-1.5">
-                    <Bot className="h-4 w-4 text-primary" /> গ্রুপে পাঠানোর সহজ মেসেজ ফরম্যাট
+                    <Bot className="h-4 w-4 text-brand-700" /> গ্রুপে পাঠানোর সহজ মেসেজ ফরম্যাট
                   </span>
                   <Badge variant="secondary" className="font-bengali text-xs">
                     মেম্বারদের সাথে শেয়ার করুন
@@ -918,19 +918,19 @@ export default function MonthSettings() {
                   ].map((item) => (
                     <div 
                       key={item.cmd} 
-                      className="flex items-center justify-between p-2 rounded-lg bg-background/80 border border-border/40 hover:border-primary/40 transition-colors"
+                      className="flex items-center justify-between p-2 rounded-lg bg-surface border border-hairline hover:border-brand-700/40 transition-colors"
                     >
                       <div className="space-y-0.5">
                         <span className="text-[10px] text-muted-foreground font-bengali block">{item.label}</span>
-                        <code className="text-primary font-mono font-medium">{item.cmd}</code>
+                        <code className="text-brand-700 font-data font-medium">{item.cmd}</code>
                       </div>
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="h-7 w-7 text-muted-foreground hover:text-primary"
+                        className="h-7 w-7 text-muted-foreground hover:text-brand-700"
                         onClick={() => handleCopyCommand(item.cmd)}
                       >
-                        {copiedCommand === item.cmd ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                        {copiedCommand === item.cmd ? <CheckCircle2 className="h-3.5 w-3.5 text-brand-600" /> : <Copy className="h-3.5 w-3.5" />}
                       </Button>
                     </div>
                   ))}
@@ -990,10 +990,10 @@ export default function MonthSettings() {
 
 
           {/* Meal Cutoff Time */}
-          <Card className="holo-card overflow-hidden animate-fade-in-up">
+          <Card className="overflow-hidden animate-fade-up">
             <CardHeader>
-              <CardTitle className="font-bengali flex items-center gap-2 gradient-text-hero">
-                <Clock className="h-5 w-5 text-primary animate-float" /> মিল আপডেট কাটঅফ টাইম
+              <CardTitle className="font-bengali flex items-center gap-2">
+                <Clock className="h-5 w-5 text-brand-700" /> মিল আপডেট কাটঅফ টাইম
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4 max-w-xl">
@@ -1012,7 +1012,7 @@ export default function MonthSettings() {
               </div>
               <div className="p-3 rounded-lg bg-secondary/50">
                 <p className="text-sm font-bengali">
-                  বর্তমান কাটঅফ: <span className="font-bold text-primary">{String(cutoffHour).padStart(2, '0')}:{String(cutoffMinute).padStart(2, '0')}</span>
+                  বর্তমান কাটঅফ: <span className="font-bold text-brand-700">{String(cutoffHour).padStart(2, '0')}:{String(cutoffMinute).padStart(2, '0')}</span>
                   <span className="text-muted-foreground ml-2">
                     ({cutoffHour >= 12 ? `${cutoffHour === 12 ? 12 : cutoffHour - 12}:${String(cutoffMinute).padStart(2, '0')} PM` : `${cutoffHour === 0 ? 12 : cutoffHour}:${String(cutoffMinute).padStart(2, '0')} AM`})
                   </span>
@@ -1034,10 +1034,10 @@ export default function MonthSettings() {
           </Card>
 
           {/* Admin Password */}
-          <Card className="holo-card overflow-hidden animate-fade-in-up">
+          <Card className="overflow-hidden animate-fade-up">
             <CardHeader>
-              <CardTitle className="font-bengali flex items-center gap-2 gradient-text-hero">
-                <ShieldCheck className="h-5 w-5 text-primary animate-glow-pulse" /> Dedicated Admin Password
+              <CardTitle className="font-bengali flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-brand-700" /> Dedicated Admin Password
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4 max-w-xl">
@@ -1059,7 +1059,7 @@ export default function MonthSettings() {
 
       {/* New Month Dialog */}
       <Dialog open={showNewMonthForm} onOpenChange={setShowNewMonthForm}>
-        <DialogContent>
+        <DialogContent className="rounded-xl border-hairline bg-popover">
           <DialogHeader>
             <DialogTitle className="font-bengali">নতুন মাস তৈরি করুন</DialogTitle>
           </DialogHeader>
@@ -1084,7 +1084,7 @@ export default function MonthSettings() {
 
       {/* Finalize Month Dialog */}
       <Dialog open={showFinalizeDialog} onOpenChange={setShowFinalizeDialog}>
-        <DialogContent>
+        <DialogContent className="rounded-xl border-hairline bg-popover">
           <DialogHeader>
             <DialogTitle className="font-bengali">মাস শেষ করুন ও ক্যারি ফরওয়ার্ড</DialogTitle>
             <DialogDescription className="font-bengali">
@@ -1099,7 +1099,7 @@ export default function MonthSettings() {
             </div>
 
             {hasActiveNextMonth ? (
-              <p className="text-sm font-bengali text-primary">
+              <p className="text-sm font-bengali text-brand-700">
                 ✓ পরবর্তী সক্রিয় মাস আছে — সেখানে ক্যারি ফরওয়ার্ড যুক্ত হবে
               </p>
             ) : (

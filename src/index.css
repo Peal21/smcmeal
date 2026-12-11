@@ -1,103 +1,138 @@
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Bengali:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800;900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================================
+   SMC Meal — "Warm institutional" design tokens (Phase 0)
+   One accent (emerald), hairline borders, tabular numerals.
+   Light: warm paper canvas #FAFAF8. Dark: green-grey #0E1512.
+   All theme colours live here as HSL triplets; Tailwind maps
+   them in tailwind.config.ts. Source of truth: plan §3.2.
+   ============================================================ */
 @layer base {
   :root {
-    --background: 215 30% 97%;
-    --foreground: 215 35% 10%;
-
-    --card: 0 0% 100%;
-    --card-foreground: 215 35% 10%;
-
+    /* Canvas / surfaces */
+    --background: 60 9% 98%;        /* canvas #FAFAF8 */
+    --foreground: 20 11% 10%;       /* ink #1C1917 */
+    --card: 0 0% 100%;              /* surface #FFFFFF */
+    --card-foreground: 20 11% 10%;
     --popover: 0 0% 100%;
-    --popover-foreground: 215 35% 10%;
+    --popover-foreground: 20 11% 10%;
 
-    --primary: 158 64% 36%;
+    /* Brand (emerald) — the single accent */
+    --primary: 163 94% 24%;         /* brand 700 #047857 */
     --primary-foreground: 0 0% 100%;
+    --brand-50: 152 81% 96%;        /* #ECFDF5 */
+    --brand-100: 149 80% 90%;       /* #D1FAE5 */
+    --brand-600: 160 94% 30%;       /* #059669 */
+    --brand-700: 163 94% 24%;       /* #047857 */
+    --brand-800: 161 88% 20%;       /* #065F46 */
 
-    --secondary: 158 15% 92%;
-    --secondary-foreground: 158 35% 12%;
+    /* Neutrals */
+    --secondary: 45 12% 93%;        /* sunken #F1F0EB */
+    --secondary-foreground: 20 11% 10%;
+    --muted: 45 12% 93%;
+    --muted-foreground: 30 5% 32%;  /* ink secondary #57534E */
+    --accent: 152 81% 96%;          /* brand-50 tint (hover fills) */
+    --accent-foreground: 163 94% 24%;
 
-    --muted: 215 15% 92%;
-    --muted-foreground: 215 10% 40%;
-
-    --accent: 28 92% 54%;
-    --accent-foreground: 28 95% 10%;
-
-    --destructive: 355 84% 54%;
+    /* Semantic status only */
+    --destructive: 345 83% 41%;     /* danger text #BE123C */
     --destructive-foreground: 0 0% 100%;
-
-    --border: 215 15% 88%;
-    --input: 215 15% 88%;
-    --ring: 158 64% 36%;
-
-    --radius: 1rem;
-
-    --sidebar-background: 215 30% 12%;
-    --sidebar-foreground: 215 10% 92%;
-    --sidebar-primary: 158 64% 42%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 215 20% 18%;
-    --sidebar-accent-foreground: 215 10% 92%;
-    --sidebar-border: 215 15% 20%;
-    --sidebar-ring: 158 64% 42%;
-
-    --success: 145 68% 38%;
+    --success: 163 94% 24%;         /* = brand, never a second green */
     --success-foreground: 0 0% 100%;
-    --warning: 38 92% 48%;
-    --warning-foreground: 38 90% 12%;
-    --info: 198 85% 48%;
-    --info-foreground: 0 0% 100%;
+    --warning: 38 92% 36%;          /* warning text #B45309 */
+    --warning-foreground: 38 92% 36%;
 
-    --timer-glow: 355 84% 54%;
+    /* Borders */
+    --border: 40 10% 89%;           /* hairline #E7E5DE */
+    --input: 45 11% 82%;            /* border strong #D8D5CB */
+    --ring: 163 94% 24%;
 
-    --gradient-primary: linear-gradient(135deg, hsl(158, 64%, 36%), hsl(158, 55%, 45%));
-    --gradient-accent: linear-gradient(135deg, hsl(28, 92%, 54%), hsl(18, 90%, 50%));
-    --gradient-hero: linear-gradient(135deg, hsl(158, 64%, 36%) 0%, hsl(198, 85%, 44%) 50%, hsl(28, 92%, 54%) 100%);
+    --radius: 0.75rem;              /* 12px — buttons/inputs */
+
+    /* Named tokens (used by bg-canvas, text-ink, … utilities) */
+    --canvas: 60 9% 98%;
+    --surface: 0 0% 100%;
+    --sunken: 45 12% 93%;
+    --surface-3: 0 0% 100%;
+    --hairline: 40 10% 89%;
+    --border-strong: 45 11% 82%;
+    --ink: 20 11% 10%;
+    --ink-secondary: 30 5% 32%;
+    --ink-muted: 30 6% 63%;         /* #A8A29A */
+    --warning-bg: 48 96% 89%;       /* #FEF3C7 */
+    --danger-bg: 350 100% 97%;      /* #FFF1F2 */
+    --danger: 345 83% 41%;
+
+    /* Sidebar (Vercel pattern) */
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 20 11% 10%;
+    --sidebar-primary: 163 94% 24%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 152 81% 96%;
+    --sidebar-accent-foreground: 163 94% 24%;
+    --sidebar-border: 40 10% 89%;
+    --sidebar-ring: 163 94% 24%;
   }
 
   .dark {
-    --background: 222 35% 5%;
-    --foreground: 215 20% 95%;
-    
-    --card: 222 25% 8%;
-    --card-foreground: 215 20% 95%;
-    
-    --popover: 222 25% 8%;
-    --popover-foreground: 215 20% 95%;
-    
-    --primary: 158 72% 44%;
-    --primary-foreground: 0 0% 100%;
-    
-    --secondary: 222 15% 12%;
-    --secondary-foreground: 215 15% 90%;
-    
-    --muted: 222 15% 12%;
-    --muted-foreground: 215 10% 60%;
-    
-    --accent: 28 85% 58%;
-    --accent-foreground: 0 0% 100%;
-    
-    --destructive: 355 78% 50%;
-    --destructive-foreground: 0 0% 100%;
-    
-    --border: 222 15% 15%;
-    --input: 222 15% 15%;
-    --ring: 158 72% 44%;
-    
-    --sidebar-background: 222 35% 3%;
-    --sidebar-foreground: 215 10% 90%;
-    --sidebar-primary: 158 72% 44%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 222 20% 8%;
-    --sidebar-accent-foreground: 215 10% 90%;
-    --sidebar-border: 222 15% 10%;
-    --sidebar-ring: 158 72% 44%;
+    --background: 150 12% 7%;       /* base #0E1512 */
+    --foreground: 45 8% 94%;        /* ink #F2F0EB */
+    --card: 152 15% 10%;            /* surface 1 #141D18 */
+    --card-foreground: 45 8% 94%;
+    --popover: 150 14% 14%;         /* surface 2 #1B2620 */
+    --popover-foreground: 45 8% 94%;
 
-    --timer-glow: 355 78% 50%;
+    --primary: 160 84% 39%;         /* brand button bg #10B981 */
+    --primary-foreground: 164 84% 9%; /* button text #022C22 */
+    --brand-50: 160 40% 12%;
+    --brand-100: 160 45% 16%;
+    --brand-600: 158 64% 52%;       /* brand text/icon #34D399 */
+    --brand-700: 160 84% 39%;
+    --brand-800: 160 84% 32%;
+
+    --secondary: 150 14% 14%;
+    --secondary-foreground: 45 8% 94%;
+    --muted: 150 14% 14%;
+    --muted-foreground: 45 6% 72%;  /* ink secondary #B8B5AC */
+    --accent: 160 40% 14%;
+    --accent-foreground: 158 64% 65%;
+
+    --destructive: 350 81% 64%;     /* #FB7185 */
+    --destructive-foreground: 0 0% 100%;
+    --success: 158 64% 52%;
+    --success-foreground: 164 84% 9%;
+    --warning: 43 96% 56%;          /* #FBBF24 */
+    --warning-foreground: 43 96% 56%;
+
+    --border: 150 8% 16%;           /* hairline rgba(255,255,255,0.08) ≈ */
+    --input: 150 8% 22%;            /* border strong rgba(255,255,255,0.14) ≈ */
+    --ring: 158 64% 52%;
+
+    --canvas: 150 12% 7%;
+    --surface: 152 15% 10%;
+    --sunken: 150 14% 14%;
+    --surface-3: 150 15% 18%;       /* #223129 */
+    --hairline: 150 8% 16%;
+    --border-strong: 150 8% 22%;
+    --ink: 45 8% 94%;
+    --ink-secondary: 45 6% 72%;
+    --ink-muted: 45 5% 48%;         /* #7A766C */
+    --warning-bg: 43 60% 14%;
+    --danger-bg: 350 60% 14%;
+    --danger: 350 81% 64%;
+
+    --sidebar-background: 150 12% 7%;
+    --sidebar-foreground: 45 8% 94%;
+    --sidebar-primary: 160 84% 39%;
+    --sidebar-primary-foreground: 164 84% 9%;
+    --sidebar-accent: 160 40% 14%;
+    --sidebar-accent-foreground: 158 64% 65%;
+    --sidebar-border: 150 8% 16%;
+    --sidebar-ring: 158 64% 52%;
   }
 }
 
@@ -108,522 +143,102 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    font-family: 'Inter', 'Noto Sans Bengali', sans-serif;
+    /* Bengali renders ~10–20% smaller optically: 15px base, 1.65 line-height. */
+    font-size: 15px;
+    line-height: 1.65;
   }
 
-  /* Smooth scrolling */
   html {
     scroll-behavior: smooth;
   }
+
+  /* Calm, consistent focus: 2px brand ring. */
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
 }
 
+/* ---------- Typography helpers ---------- */
 @layer utilities {
+  /* Hind Siliguri — ALL Bengali UI text (headings + body). */
   .font-bengali {
-    font-family: 'Noto Sans Bengali', sans-serif;
+    font-family: 'Hind Siliguri', 'Noto Sans Bengali', sans-serif;
+  }
+
+  /* Inter — Latin-only strings, digits, data. Always tabular. */
+  .font-data {
+    font-family: 'Inter', 'Hind Siliguri', sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Tabular numerals for amounts, rolls, countdowns, table figures. */
+  .tabular {
+    font-variant-numeric: tabular-nums;
   }
 }
 
-/* ===== GLASSMORPHISM ===== */
-.glass {
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-}
-
-.dark .glass {
-  background: rgba(15, 20, 30, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.glass-card {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(16px) saturate(150%);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.06);
-}
-
-.dark .glass-card {
-  background: rgba(20, 25, 35, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-}
-
-/* ===== GRADIENT TEXT ===== */
-.gradient-text {
-  background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--accent)));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
-.gradient-text-hero {
-  background: linear-gradient(135deg, hsl(160, 60%, 32%) 0%, hsl(200, 70%, 45%) 50%, hsl(38, 92%, 55%) 100%);
-  background-size: 200% auto;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-  animation: text-shimmer 4s ease-in-out infinite;
-}
-
-/* ===== TIMER EFFECTS ===== */
-@keyframes timer-pulse {
-  0%, 100% {
-    box-shadow: 0 0 20px 5px hsla(var(--timer-glow), 0.3),
-                0 0 60px 10px hsla(var(--timer-glow), 0.1);
+/* ============================================================
+   Motion — ONE system (plan §3.4)
+   easing cubic-bezier(0.22, 1, 0.36, 1); 200ms press/hover,
+   300ms panels/sheets; press scale 0.97; skeleton shimmer.
+   ============================================================ */
+@layer utilities {
+  /* Fade-up on first paint only (max 6 items, 40ms steps via
+     inline animation-delay where used). Element is visible by
+     default — if the animation fails, content still shows. */
+  .animate-fade-up {
+    animation: fade-up 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
-  50% {
-    box-shadow: 0 0 30px 10px hsla(var(--timer-glow), 0.5),
-                0 0 80px 20px hsla(var(--timer-glow), 0.2);
+
+  /* Press feedback for every tappable card / button. */
+  .press {
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), background-color 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .press:active {
+    transform: scale(0.97);
+  }
+
+  /* Back-compat alias (was 0.94 in the old CSS). */
+  .haptic-btn {
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .haptic-btn:active {
+    transform: scale(0.97);
+  }
+
+  /* Countdown numerals — tabular so digits never jitter. */
+  .countdown-tick {
+    font-family: 'Inter', 'Hind Siliguri', sans-serif;
+    font-variant-numeric: tabular-nums;
   }
 }
 
-.timer-glow {
-  animation: timer-pulse 2s ease-in-out infinite;
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
-/* ===== CARD EFFECTS ===== */
-.card-hover {
-  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.3s ease;
+/* ---------- Skeleton loader (replaces all spinners) ---------- */
+@keyframes skeleton-wave {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
 }
-.card-hover:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 40px -8px hsla(var(--primary), 0.15),
-              0 4px 16px -4px rgba(0, 0, 0, 0.08);
-}
-
-.card-shine {
-  position: relative;
-  overflow: hidden;
-}
-.card-shine::before {
-  content: '';
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
+.skeleton {
   background: linear-gradient(
-    45deg,
-    transparent 40%,
-    rgba(255, 255, 255, 0.08) 50%,
-    transparent 60%
+    90deg,
+    hsl(var(--sunken)) 25%,
+    hsl(var(--border)) 50%,
+    hsl(var(--sunken)) 75%
   );
-  transform: rotate(45deg);
-  transition: 0.6s;
-  pointer-events: none;
-}
-.card-shine:hover::before {
-  left: 100%;
-}
-
-/* ===== ANIMATED BACKGROUNDS ===== */
-.bg-mesh {
-  background-image:
-    radial-gradient(at 40% 20%, hsla(160, 60%, 60%, 0.12) 0px, transparent 50%),
-    radial-gradient(at 80% 0%, hsla(200, 70%, 50%, 0.08) 0px, transparent 50%),
-    radial-gradient(at 0% 50%, hsla(38, 92%, 55%, 0.06) 0px, transparent 50%),
-    radial-gradient(at 80% 50%, hsla(260, 60%, 50%, 0.06) 0px, transparent 50%),
-    radial-gradient(at 0% 100%, hsla(160, 60%, 40%, 0.08) 0px, transparent 50%);
-}
-
-.bg-grid {
-  background-image: linear-gradient(rgba(0,0,0,0.02) 1px, transparent 1px),
-                    linear-gradient(90deg, rgba(0,0,0,0.02) 1px, transparent 1px);
-  background-size: 40px 40px;
-}
-
-.dark .bg-grid {
-  background-image: linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
-                    linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px);
-}
-
-/* ===== BLOB SHAPES ===== */
-.blob {
-  border-radius: 60% 40% 30% 70% / 60% 30% 70% 40%;
-  animation: morph 8s ease-in-out infinite;
-}
-
-@keyframes morph {
-  0%, 100% { border-radius: 60% 40% 30% 70% / 60% 30% 70% 40%; }
-  25% { border-radius: 40% 60% 70% 30% / 40% 50% 50% 60%; }
-  50% { border-radius: 30% 60% 70% 40% / 50% 60% 30% 60%; }
-  75% { border-radius: 50% 40% 50% 60% / 60% 40% 60% 40%; }
-}
-
-/* ===== SHIMMER ===== */
-.shimmer-bg {
-  background: linear-gradient(90deg, transparent 25%, hsla(var(--primary), 0.06) 50%, transparent 75%);
   background-size: 200% 100%;
-  animation: shimmer 3s ease-in-out infinite;
+  animation: skeleton-wave 1.5s ease-in-out infinite;
+  border-radius: 0.5rem;
 }
 
-@keyframes shimmer {
-  0% { background-position: -200% center; }
-  100% { background-position: 200% center; }
-}
+/* ---------- Structural keeps (still used) ---------- */
 
-/* ===== STAT NUMBER ===== */
-.stat-number {
-  animation: count-up 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-}
-
-@keyframes count-up {
-  from { opacity: 0; transform: scale(0.5); }
-  to { opacity: 1; transform: scale(1); }
-}
-
-/* ===== PAGE TRANSITIONS ===== */
-.page-enter {
-  animation: fade-in 0.4s ease-out;
-}
-
-/* ===== STAGGER CHILDREN ===== */
-.stagger-children > * {
-  opacity: 0;
-  animation: stagger-in 0.4s ease-out forwards;
-}
-.stagger-children > *:nth-child(1) { animation-delay: 0.05s; }
-.stagger-children > *:nth-child(2) { animation-delay: 0.1s; }
-.stagger-children > *:nth-child(3) { animation-delay: 0.15s; }
-.stagger-children > *:nth-child(4) { animation-delay: 0.2s; }
-.stagger-children > *:nth-child(5) { animation-delay: 0.25s; }
-.stagger-children > *:nth-child(6) { animation-delay: 0.3s; }
-.stagger-children > *:nth-child(7) { animation-delay: 0.35s; }
-.stagger-children > *:nth-child(8) { animation-delay: 0.4s; }
-
-@keyframes stagger-in {
-  0% { opacity: 0; transform: translateY(15px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-
-/* ===== BUTTON EFFECTS ===== */
-.btn-glow {
-  position: relative;
-  overflow: hidden;
-}
-.btn-glow::after {
-  content: '';
-  position: absolute;
-  inset: -2px;
-  background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--accent)), hsl(var(--primary)));
-  background-size: 200% 200%;
-  animation: gradient-shift 3s ease infinite;
-  border-radius: inherit;
-  z-index: -1;
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-.btn-glow:hover::after {
-  opacity: 1;
-}
-
-@keyframes gradient-shift {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
-/* ===== FLOATING PARTICLES ===== */
-.particle {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-  opacity: 0.15;
-}
-
-/* ===== SCROLL REVEAL ===== */
-.reveal {
-  opacity: 0;
-  transform: translateY(20px);
-  transition: opacity 0.6s ease, transform 0.6s ease;
-}
-.reveal.visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-/* ===== CUSTOM SCROLLBAR ===== */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: hsl(var(--muted-foreground) / 0.2);
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: hsl(var(--muted-foreground) / 0.4);
-}
-
-/* ===== GLOW RING ===== */
-.glow-ring {
-  box-shadow: 0 0 0 3px hsla(var(--primary), 0.1),
-              0 0 15px hsla(var(--primary), 0.08);
-}
-
-/* ===== ICON FLOAT ===== */
-.icon-float {
-  animation: float 3s ease-in-out infinite;
-}
-.icon-float:nth-child(2) { animation-delay: 0.5s; }
-.icon-float:nth-child(3) { animation-delay: 1s; }
-
-@keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-8px); }
-}
-
-/* ===== NEON TEXT ===== */
-.neon-glow {
-  text-shadow: 0 0 10px hsla(var(--primary), 0.5),
-               0 0 20px hsla(var(--primary), 0.3),
-               0 0 40px hsla(var(--primary), 0.1);
-}
-
-/* ===== AURORA BACKGROUND ===== */
-.aurora-bg {
-  background: 
-    linear-gradient(125deg, 
-      hsla(160, 70%, 40%, 0.15) 0%, 
-      hsla(200, 80%, 50%, 0.1) 25%,
-      hsla(280, 70%, 50%, 0.08) 50%, 
-      hsla(38, 92%, 55%, 0.1) 75%,
-      hsla(160, 70%, 40%, 0.15) 100%
-    );
-  background-size: 400% 400%;
-  animation: aurora-move 12s ease-in-out infinite;
-}
-
-@keyframes aurora-move {
-  0%, 100% { background-position: 0% 50%; }
-  25% { background-position: 100% 0%; }
-  50% { background-position: 100% 100%; }
-  75% { background-position: 0% 100%; }
-}
-
-/* ===== HOLOGRAPHIC CARD ===== */
-.holo-card {
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(24px) saturate(200%);
-  -webkit-backdrop-filter: blur(24px) saturate(200%);
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  box-shadow: 
-    0 0 40px rgba(0, 0, 0, 0.03),
-    0 20px 60px rgba(0, 0, 0, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.6);
-  position: relative;
-  overflow: hidden;
-}
-
-.dark .holo-card {
-  background: rgba(15, 20, 35, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 
-    0 0 40px rgba(0, 0, 0, 0.1),
-    0 20px 60px rgba(0, 0, 0, 0.3),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-.holo-card::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  background: linear-gradient(
-    135deg,
-    hsla(160, 60%, 50%, 0.3),
-    hsla(200, 80%, 50%, 0.2),
-    hsla(280, 70%, 50%, 0.2),
-    hsla(38, 92%, 55%, 0.3)
-  );
-  background-size: 300% 300%;
-  animation: gradient-shift 6s ease infinite;
-  border-radius: inherit;
-  z-index: -1;
-  opacity: 0.5;
-  filter: blur(1px);
-}
-
-/* ===== PARTICLE ===== */
-.auth-particle {
-  position: absolute;
-  border-radius: 50%;
-  pointer-events: none;
-  background: radial-gradient(circle, hsla(var(--primary), 0.6), transparent);
-}
-
-/* ===== SCAN LINE ===== */
-.scan-line::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, hsla(var(--primary), 0.3), transparent);
-  animation: scan-line 4s linear infinite;
-  pointer-events: none;
-}
-
-/* ===== CYBERPUNK GRID ===== */
-.cyber-grid {
-  background-image: 
-    linear-gradient(hsla(160, 60%, 50%, 0.04) 1px, transparent 1px),
-    linear-gradient(90deg, hsla(160, 60%, 50%, 0.04) 1px, transparent 1px);
-  background-size: 50px 50px;
-  animation: grid-scroll 20s linear infinite;
-}
-
-@keyframes grid-scroll {
-  0% { background-position: 0 0; }
-  100% { background-position: 50px 50px; }
-}
-
-/* ===== GLOW BORDER ===== */
-.glow-border {
-  position: relative;
-}
-.glow-border::after {
-  content: '';
-  position: absolute;
-  inset: -2px;
-  background: conic-gradient(
-    from 0deg,
-    hsl(var(--primary)),
-    hsl(var(--accent)),
-    hsl(var(--info)),
-    hsl(var(--primary))
-  );
-  border-radius: inherit;
-  z-index: -1;
-  animation: spin-slow 4s linear infinite;
-  opacity: 0.6;
-  filter: blur(4px);
-}
-
-@keyframes spin-slow-border {
-  0% { transform: rotate(0deg); }
-  100% { transform: rotate(360deg); }
-}
-
-/* ===== MATRIX RAIN ===== */
-.matrix-char {
-  position: absolute;
-  font-family: 'Courier New', monospace;
-  font-size: 14px;
-  color: hsla(160, 60%, 50%, 0.15);
-  animation: matrix-fall linear infinite;
-  pointer-events: none;
-}
-
-@keyframes matrix-fall {
-  0% { transform: translateY(-100%); opacity: 1; }
-  100% { transform: translateY(100vh); opacity: 0; }
-}
-
-/* ===== ANIMATED TABLE ROWS ===== */
-.animated-table-row {
-  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-.animated-table-row:hover {
-  background: hsla(var(--primary), 0.05);
-  transform: scale(1.005);
-}
-
-/* ===== BREATHING GLOW ===== */
-.breathing-glow {
-  animation: breathing 3s ease-in-out infinite;
-}
-
-@keyframes breathing {
-  0%, 100% { box-shadow: 0 0 5px hsla(var(--primary), 0.1); }
-  50% { box-shadow: 0 0 20px hsla(var(--primary), 0.25), 0 0 40px hsla(var(--primary), 0.1); }
-}
-
-/* ===== RAINBOW BORDER ===== */
-.rainbow-border {
-  position: relative;
-}
-.rainbow-border::before {
-  content: '';
-  position: absolute;
-  inset: -2px;
-  background: conic-gradient(
-    from 0deg,
-    hsl(var(--primary)),
-    hsl(var(--accent)),
-    hsl(var(--info)),
-    hsl(var(--destructive)),
-    hsl(var(--primary))
-  );
-  border-radius: inherit;
-  z-index: -1;
-  animation: spin-slow 6s linear infinite;
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-.rainbow-border:hover::before {
-  opacity: 0.6;
-  filter: blur(4px);
-}
-
-/* ===== PULSE DOT ===== */
-.pulse-dot {
-  position: relative;
-}
-.pulse-dot::after {
-  content: '';
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: hsl(var(--accent));
-  animation: pulse-ring 2s ease-out infinite;
-}
-
-/* ===== SMOOTH SWITCH ===== */
-[data-state="checked"] {
-  transition: background-color 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-/* ===== BADGE ANIMATION ===== */
-.badge-pop {
-  animation: badge-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-
-@keyframes badge-pop {
-  0% { transform: scale(0); opacity: 0; }
-  60% { transform: scale(1.2); }
-  100% { transform: scale(1); opacity: 1; }
-}
-
-/* ===== SMC COLLEGE BACKGROUNDS ===== */
-.smc-bg-main {
-  background-image: url('/smc_main.jpg');
-  background-size: cover;
-  background-position: center top;
-  background-repeat: no-repeat;
-}
-.smc-bg-evening {
-  background-image: url('/smc_evening.jpg');
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-}
-.smc-bg-dining {
-  background-image: url('/smc_dining.jpg');
-  background-size: cover;
-  background-position: center;
-  background-repeat: no-repeat;
-}
-
-/* ===== ROTATING BACKGROUND CROSSFADE (5 PHOTOS) ===== */
+/* Campus photo crossfade (25s cycle) — admin hero + Auth hero. */
 @keyframes bg-crossfade-1 { 0%, 15% { opacity: 1; } 20%, 95% { opacity: 0; } 100% { opacity: 1; } }
 @keyframes bg-crossfade-2 { 0%, 15% { opacity: 0; } 20%, 35% { opacity: 1; } 40%, 100% { opacity: 0; } }
 @keyframes bg-crossfade-3 { 0%, 35% { opacity: 0; } 40%, 55% { opacity: 1; } 60%, 100% { opacity: 0; } }
@@ -636,242 +251,57 @@
 .smc-slide-4 { animation: bg-crossfade-4 25s ease-in-out infinite; }
 .smc-slide-5 { animation: bg-crossfade-5 25s ease-in-out infinite; }
 
-/* ===== PARALLAX BG ===== */
-.smc-photo-parallax {
-  position: fixed;
-  inset: 0;
-  background-size: cover;
-  background-position: center;
-  background-attachment: fixed;
-  transform: scale(1.06);
-  z-index: 0;
-  transition: opacity 1.2s ease;
+/* Slow pan-zoom for the admin hero slideshow wrapper. */
+@keyframes hero-kenburns {
+  from { transform: scale(1) translate(0, 0); }
+  to { transform: scale(1.12) translate(-1.5%, -1%); }
+}
+.hero-kenburns {
+  animation: hero-kenburns 26s ease-in-out infinite alternate;
 }
 
-/* ===== TOUCH RIPPLE ===== */
-.touch-ripple {
-  position: relative;
-  overflow: hidden;
-}
-@keyframes ripple-out {
-  from { transform: scale(0); opacity: 0.5; }
-  to   { transform: scale(4); opacity: 0; }
-}
-
-/* ===== HAPTIC BUTTON ===== */
-.haptic-btn {
-  will-change: transform;
-}
-.haptic-btn:active {
-  transform: scale(0.94) !important;
-  transition: transform 0.08s ease !important;
+/* Faint 24px grid texture (optional, top-masked) — the only
+   texture allowed on the clean paper canvas. */
+.bg-grid {
+  background-image:
+    linear-gradient(hsl(var(--foreground) / 0.025) 1px, transparent 1px),
+    linear-gradient(90deg, hsl(var(--foreground) / 0.025) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
-/* ===== NEON PULSE ===== */
-@keyframes neon-pulse {
-  0%, 100% {
-    box-shadow: 0 0 5px hsla(var(--primary),0.4), 0 0 10px hsla(var(--primary),0.2);
-  }
-  50% {
-    box-shadow: 0 0 10px hsla(var(--primary),0.7), 0 0 25px hsla(var(--primary),0.4), 0 0 50px hsla(var(--primary),0.2);
-  }
-}
-.neon-pulse { animation: neon-pulse 2.5s ease-in-out infinite; }
-
-/* ===== HERO ENTRANCE ===== */
-@keyframes hero-entrance {
-  0%   { opacity: 0; transform: translateY(30px) scale(0.96); filter: blur(4px); }
-  100% { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
-}
-.hero-entrance {
-  animation: hero-entrance 0.8s cubic-bezier(0.23, 1, 0.32, 1) forwards;
+/* Momentum scroll box (admin member table, phones).
+   Only the HORIZONTAL axis is contained — containing the vertical
+   axis trapped swipes that start on the table. */
+.smooth-scroll-box {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  overscroll-behavior-y: auto;
+  touch-action: pan-x pan-y;
 }
 
-/* ===== GLASS PREMIUM ===== */
-.glass-premium {
-  background: rgba(255,255,255,0.14);
-  backdrop-filter: blur(30px) saturate(180%);
-  -webkit-backdrop-filter: blur(30px) saturate(180%);
-  border: 1px solid rgba(255,255,255,0.3);
-  box-shadow: 0 8px 32px rgba(0,0,0,0.1), inset 0 1px 0 rgba(255,255,255,0.5);
+/* ---------- Scrollbar ---------- */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
-.dark .glass-premium {
-  background: rgba(10,15,30,0.6);
-  border: 1px solid rgba(255,255,255,0.1);
-  box-shadow: 0 8px 32px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.07);
+::-webkit-scrollbar-track {
+  background: transparent;
 }
-
-/* ===== SPRING SCALE ===== */
-@keyframes spring-scale {
-  0%   { transform: scale(0); }
-  50%  { transform: scale(1.12); }
-  70%  { transform: scale(0.96); }
-  100% { transform: scale(1); }
+::-webkit-scrollbar-thumb {
+  background: hsl(var(--muted-foreground) / 0.25);
+  border-radius: 3px;
 }
-.spring-scale { animation: spring-scale 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
-
-/* ===== SLIDE REVEAL ===== */
-@keyframes slide-reveal {
-  0%   { clip-path: inset(0 100% 0 0); opacity: 0; }
-  100% { clip-path: inset(0 0% 0 0);   opacity: 1; }
-}
-.slide-reveal { animation: slide-reveal 0.6s cubic-bezier(0.23, 1, 0.32, 1) forwards; }
-
-/* ===== FLOAT BADGE ===== */
-@keyframes float-badge {
-  0%, 100% { transform: translateY(0) rotate(-2deg); }
-  50% { transform: translateY(-6px) rotate(2deg); }
-}
-.float-badge { animation: float-badge 3s ease-in-out infinite; }
-
-/* ===== SKELETON LOADER ===== */
-@keyframes skeleton-wave {
-  0%   { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-.skeleton {
-  background: linear-gradient(90deg,
-    hsl(var(--muted)) 25%,
-    hsl(var(--secondary)) 50%,
-    hsl(var(--muted)) 75%
-  );
-  background-size: 200% 100%;
-  animation: skeleton-wave 1.5s ease-in-out infinite;
-  border-radius: 0.5rem;
+::-webkit-scrollbar-thumb:hover {
+  background: hsl(var(--muted-foreground) / 0.45);
 }
 
-/* ===== PROGRESS FILL ===== */
-@keyframes progress-fill {
-  from { width: 0%; }
-  to   { width: var(--progress-width, 100%); }
-}
-.progress-animated { animation: progress-fill 1.2s cubic-bezier(0.23, 1, 0.32, 1) forwards; }
-
-/* ===== INPUT FOCUS GLOW ===== */
-input:focus, select:focus, textarea:focus {
-  box-shadow: 0 0 0 2px hsla(var(--primary), 0.15), 0 0 20px hsla(var(--primary), 0.1) !important;
-}
-
-/* ===== MOBILE SAFE AREA ===== */
-.safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
-.safe-top    { padding-top:    env(safe-area-inset-top, 0px); }
-
-/* ===== TAP FEEDBACK ===== */
-@keyframes tap-vibrate {
-  0%,100% { transform: translateX(0); }
-  25%     { transform: translateX(-2px); }
-  75%     { transform: translateX(2px); }
-}
-
-/* ===== COLLEGE OVERLAY ===== */
-.college-overlay {
-  background: linear-gradient(
-    to bottom,
-    rgba(0,0,0,0.5) 0%,
-    rgba(0,0,0,0.25) 40%,
-    rgba(0,0,0,0.6) 100%
-  );
-}
-
-/* ===== TILT CARD ===== */
-.tilt-card {
-  transform-style: preserve-3d;
-  transition: transform 0.4s cubic-bezier(0.23, 1, 0.32, 1);
-}
-.tilt-card:hover {
-  transform: perspective(1000px) rotateX(3deg) rotateY(-3deg) translateZ(12px);
-}
-
-/* ===== ANIMATED GRADIENT BORDER ===== */
-@keyframes border-rotate {
-  from { filter: hue-rotate(0deg); }
-  to   { filter: hue-rotate(360deg); }
-}
-.animated-border {
-  position: relative;
-}
-.animated-border::before {
-  content: '';
-  position: absolute;
-  inset: -2px;
-  background: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--accent)), hsl(var(--info)), hsl(var(--primary)));
-  background-size: 300% 300%;
-  border-radius: inherit;
-  z-index: -1;
-  animation: gradient-shift 4s ease infinite, border-rotate 8s linear infinite;
-  filter: blur(1px);
-}
-
-/* ===== COUNT-UP NUMBER ===== */
-@keyframes count-bounce {
-  0%   { transform: scale(0.6) translateY(10px); opacity: 0; }
-  60%  { transform: scale(1.15) translateY(-3px); opacity: 1; }
-  100% { transform: scale(1) translateY(0); opacity: 1; }
-}
-.count-bounce { animation: count-bounce 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
-
-/* ===== MOBILE SWIPE CARD ===== */
-.swipe-card {
-  touch-action: pan-y;
-  user-select: none;
-  transition: transform 0.2s ease;
-}
-.swipe-card:active { transform: scale(0.97); }
-
-/* ===== BOTTOM SHEET ===== */
-@keyframes sheet-up {
-  from { transform: translateY(100%); opacity: 0; }
-  to   { transform: translateY(0); opacity: 1; }
-}
-.sheet-up { animation: sheet-up 0.35s cubic-bezier(0.23, 1, 0.32, 1) forwards; }
-
-/* ===== LOADING DOTS ===== */
-@keyframes dot-jump {
-  0%, 80%, 100% { transform: scale(0); opacity: 0; }
-  40%           { transform: scale(1); opacity: 1; }
-}
-.loading-dot-1 { animation: dot-jump 1.4s ease-in-out 0s infinite; }
-.loading-dot-2 { animation: dot-jump 1.4s ease-in-out 0.2s infinite; }
-.loading-dot-3 { animation: dot-jump 1.4s ease-in-out 0.4s infinite; }
-
-/* ===== PHOTO STRIP HOVER ===== */
-.photo-strip {
-  transition: transform 0.6s cubic-bezier(0.23, 1, 0.32, 1), filter 0.4s ease;
-  filter: brightness(0.85) saturate(0.9);
-}
-.photo-strip:hover {
-  transform: scale(1.03) translateY(-4px);
-  filter: brightness(1) saturate(1.1);
-}
-
-/* ===== WAVE TEXT ===== */
-@keyframes wave-text {
-  0%, 100% { transform: translateY(0); }
-  50%      { transform: translateY(-6px); }
-}
-.wave-text span {
-  display: inline-block;
-  animation: wave-text 1.5s ease-in-out infinite;
-}
-.wave-text span:nth-child(2) { animation-delay: 0.1s; }
-.wave-text span:nth-child(3) { animation-delay: 0.2s; }
-.wave-text span:nth-child(4) { animation-delay: 0.3s; }
-.wave-text span:nth-child(5) { animation-delay: 0.4s; }
-
-/* ===== BG PULSE SLOW ===== */
-@keyframes bg-pulse {
-  0%, 100% { opacity: 0.04; }
-  50%      { opacity: 0.1; }
-}
-.bg-pulse-slow { animation: bg-pulse 6s ease-in-out infinite; }
-
-
-/* ===== MOBILE DASHBOARD UPGRADES (phone-only) =====
-   Added for the student/admin phone dashboards:
+/* ---------- Mobile upgrades (phone-only) ----------
    - 16px form font-size stops iOS auto-zoom on focus
-   - transparent tap highlight + no vertical overscroll bounce
-   - scroll-padding-top keeps anchored content clear of the sticky header
-   - reduced-motion users get the heavy animations switched off */
+   - transparent tap highlight
+   - scroll-padding-top keeps anchored content clear of the header */
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+.safe-top { padding-top: env(safe-area-inset-top, 0px); }
+
 @media (max-width: 640px) {
   input, select, textarea {
     font-size: 16px;
@@ -879,14 +309,12 @@ input:focus, select:focus, textarea:focus {
   * {
     -webkit-tap-highlight-color: transparent;
   }
-  /* Do NOT set overscroll-behavior-y: none here — it blocks the page
-     scroll from chaining at the top/bottom edges on phones and makes
-     the page feel stuck. The default (auto) lets swipes flow. */
   html {
     scroll-padding-top: 72px;
   }
 }
 
+/* ---------- Reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -896,36 +324,4 @@ input:focus, select:focus, textarea:focus {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-
-/* ===== ADMIN HERO — CAMPUS PHOTO CROSSFADE + KEN BURNS =====
-   Reuses the existing .smc-slide-1..5 crossfade keyframes (25s cycle).
-   The slow pan-zoom runs on the slideshow wrapper so it composes with
-   the per-slide opacity crossfade. prefers-reduced-motion (above)
-   switches all of this off. */
-@keyframes hero-kenburns {
-  from { transform: scale(1) translate(0, 0); }
-  to   { transform: scale(1.12) translate(-1.5%, -1%); }
-}
-
-/* The class was missing — only the keyframes existed, so the admin hero
-   (and now CampusBackdrop) never actually panned/zoomed. */
-.hero-kenburns {
-  animation: hero-kenburns 26s ease-in-out infinite alternate;
-}
-
-/* ===== SMOOTH MOMENTUM SCROLL BOX (admin member table, phones) =====
-   -webkit-overflow-scrolling gives iOS its native momentum scroll.
-   Only the HORIZONTAL axis is contained. `overscroll-behavior: contain`
-   on both axes trapped vertical swipes that start on the member table —
-   the box has no vertical overflow on phones, so the swipe went nowhere
-   and the page felt stuck. With `overscroll-behavior-y: auto` the
-   vertical swipe chains to the page, which is the only thing that
-   scrolls on phones. */
-.smooth-scroll-box {
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior-x: contain;
-  overscroll-behavior-y: auto;
-  touch-action: pan-x pan-y;
 }
