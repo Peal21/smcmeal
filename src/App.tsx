@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes, Navigate } from "react-router-dom";
+import { BrowserRouter, Route, Routes, Navigate, useLocation } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -63,6 +63,12 @@ function AuthRoute() {
   return <Auth />;
 }
 
+function AiChatGate() {
+  const { pathname } = useLocation();
+  if (pathname === "/view") return null;
+  return <SmcAiChat />;
+}
+
 const App = () => (
   <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
     <QueryClientProvider client={queryClient}>
@@ -79,8 +85,8 @@ const App = () => (
             <ScrollFX />
             {/* মহান বিজয় দিবস banner — date-gated 15–16 Dec 2026 (Asia/Dhaka) */}
             <VictoryDayBanner />
-            {/* SMC AI free assistant (logged-in only) */}
-            <SmcAiChat />
+            {/* SMC AI free assistant (logged-in; /view renders its own view-only copy) */}
+            <AiChatGate />
             {/* Recovery links are handled in AuthRoute */}
             <Suspense fallback={<LoadingScreen />}>
               <Routes>

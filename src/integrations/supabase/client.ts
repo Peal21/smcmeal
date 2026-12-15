@@ -12,7 +12,7 @@ if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
   );
 }
 
-export const supabase = createClient<Database>(
+const realSupabase = createClient<Database>(
   SUPABASE_URL || "https://hcbsbgjlkqugwlkilinq.supabase.co",
   SUPABASE_PUBLISHABLE_KEY || "placeholder",
   {
@@ -23,3 +23,16 @@ export const supabase = createClient<Database>(
     }
   }
 );
+// View-as replica: when active, every component query is answered from
+// the sanitized live dataset and writes are blocked (src/lib/viewReplica.ts).
+import { replicaActive, replicaClient } from "@/lib/viewReplica";
+export const supabase = new Proxy(realSupabase, {
+  get(target, prop, receiver) {
+    if (replicaActive()) {
+      const replica = replicaClient(target) as Record<string, unknown>;
+      if (prop in replica) return replica[prop as string];
+    }
+    const value = Reflect.get(target, prop, receiver);
+    return typeof value === "function" ? value.bind(target) : value;
+  },
+}) as typeof realSupabase;

@@ -1,6 +1,6 @@
-// view-as-data v1 — public READ-ONLY live payload for the guest "View as"
+// view-as-data v2 replica — public READ-ONLY live payload for the guest "View as"
 // mode (alex explicitly chose real live data in view mode, 2026-12-15).
-// Marker: view-as-live-data
+// Marker: view-as-live-data-v2-replica
 //
 // Safety contract:
 // - SELECTs only. No write path exists in this function.
@@ -189,6 +189,107 @@ async function buildPayload(supabase: any) {
   };
 }
 
+
+// Replica tables for the exact-component View-as mode. User ids are
+// anonymized to stable u1/u2... (join keys only), row/month ids likewise.
+// phone/telegram/email/auth ids/notes/verified_by never leave the server.
+async function buildTables(supabase: any, today: string) {
+  const since = new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10);
+  const q = (t: string, cols: string) => supabase.from(t).select(cols);
+  const [profiles, roles, months, daily, extra, payments, balances, settings, feast, specialItems, specialResp, offPeriods, carry] =
+    await Promise.all([
+      q('profiles', 'id, user_id, full_name, roll_number, year, gender, is_active, created_at, updated_at'),
+      q('user_roles', 'user_id, role'),
+      q('meal_months', 'id, month, year, is_active, start_date, end_date, meal_rate, extra_charge, min_meals, total_expense, manager_user_id, next_manager_user_id, created_at, updated_at'),
+      q('daily_meals', 'id, user_id, meal_date, lunch, dinner, lunch_extra_option, dinner_extra_option, lunch_off_today_only, dinner_off_today_only, created_at, updated_at').gte('meal_date', since),
+      q('extra_meals', 'id, user_id, meal_date, meal_type, quantity, extra_option, meal_count_equivalent, is_feast_day, reason, created_at').gte('meal_date', since),
+      q('payments', 'id, user_id, month_id, amount, payment_date, payment_method, is_verified, created_at'),
+      q('member_balances', 'id, user_id, month_id, carry_forward, meal_count_override, total_amount, total_meals, total_paid, created_at, updated_at'),
+      q('app_settings', 'id, meal_cutoff_hour, meal_cutoff_minute, signup_enabled, telegram_enabled, telegram_schedule_times, updated_at'),
+      q('feast_day_config', 'id, feast_date, meal_type, meal_count_equivalent, note, created_at'),
+      q('special_day_items', 'id, item_date, item_name, created_at'),
+      q('special_day_responses', 'id, item_id, user_id, opted_in, created_at'),
+      q('meal_off_periods', 'id, user_id, start_date, end_date, created_at'),
+      q('carry_logs', 'id, source_date, target_date, inserted_count, skipped_count, total_active_users, updated_count, created_at'),
+    ]);
+  const uid = new Map<string, string>();
+  const anonUser = (id: unknown) => {
+    if (!id) return null;
+    const k = String(id);
+    if (!uid.has(k)) uid.set(k, `u${uid.size + 1}`);
+    return uid.get(k);
+  };
+  const mid = new Map<string, string>();
+  const anonMonth = (id: unknown) => {
+    if (!id) return null;
+    const k = String(id);
+    if (!mid.has(k)) mid.set(k, `m${mid.size + 1}`);
+    return mid.get(k);
+  };
+  let rowSeq = 0;
+  const scrub = (rows: any[] | null, opts: { user?: boolean; month?: boolean } = {}) =>
+    (rows || []).map((r: any) => {
+      const out: Record<string, unknown> = { ...r };
+      if ('id' in out) out.id = `r${++rowSeq}`;
+      if (opts.user && 'user_id' in out) out.user_id = anonUser(out.user_id);
+      if (opts.month && 'month_id' in out) out.month_id = anonMonth(out.month_id);
+      return out;
+    });
+  const monthRows = (months.data || []).map((m: any) => ({
+    ...m,
+    id: anonMonth(m.id),
+    manager_user_id: anonUser(m.manager_user_id),
+    next_manager_user_id: anonUser(m.next_manager_user_id),
+  }));
+  // special_day_responses.item_id must match special_day_items.id
+  const itemIds = new Map<string, string>();
+  const specialItemRows = (specialItems.data || []).map((r: any) => {
+    const nid = `r${++rowSeq}`;
+    itemIds.set(String(r.id), nid);
+    return { ...r, id: nid };
+  });
+  const specialRespRows = (specialResp.data || []).map((r: any) => ({
+    ...r, id: `r${++rowSeq}`, item_id: itemIds.get(String(r.item_id)) || r.item_id,
+    user_id: anonUser(r.user_id),
+  }));
+  return {
+    profiles: scrub(profiles.data, { user: true }),
+    user_roles: scrub(roles.data, { user: true }),
+    meal_months: monthRows,
+    daily_meals: scrub(daily.data, { user: true }),
+    extra_meals: scrub(extra.data, { user: true }),
+    payments: scrub(payments.data, { user: true, month: true }),
+    member_balances: scrub(balances.data, { user: true, month: true }),
+    app_settings: scrub(settings.data),
+    feast_day_config: scrub(feast.data),
+    special_day_items: specialItemRows,
+    special_day_responses: specialRespRows,
+    meal_off_periods: scrub(offPeriods.data, { user: true }),
+    carry_logs: scrub(carry.data),
+  };
+}
+
+async function generalAiReply(message: string, history: any[]) {
+  const key = Deno.env.get('GEMINI_API_KEY');
+  if (!key) return null;
+  const prompt = `You are SMC AI, an intelligent general assistant for Satkhira Medical College hostel students. Answer in the user's language (Bangla/Banglish/English), helpful for study, routines, writing, math, general questions. This is view-only guest mode: never claim to change meals; if asked to change a meal, say login is needed.\n\nHistory:\n${(history || []).slice(-6).map((h: any) => `${h.role}: ${String(h.text || '').slice(0, 500)}`).join('\n')}\n\nUser: ${message.slice(0, 2000)}`;
+  for (const model of ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite']) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { maxOutputTokens: 2048, temperature: 0.35 } }) },
+      );
+      if (!res.ok) continue;
+      const data = await res.json();
+      const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || '').join('').trim();
+      if (text) return text.slice(0, 7000);
+    } catch { /* try next model */ }
+  }
+  return null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'GET' && req.method !== 'POST') {
@@ -205,6 +306,17 @@ Deno.serve(async (req) => {
       status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     });
   }
+  if (req.method === 'POST') {
+    try {
+      const body = await req.clone().json().catch(() => null);
+      if (body?.action === 'general') {
+        const reply = await generalAiReply(String(body.message || ''), body.history || []);
+        return new Response(JSON.stringify(reply ? { available: true, reply } : { available: false, reason: 'error' }), {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      }
+    } catch { /* fall through to payload */ }
+  }
   if (cache && now - cache.at < 60_000) {
     return new Response(cache.body, {
       headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60' },
@@ -215,7 +327,7 @@ Deno.serve(async (req) => {
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
     );
-    const payload = await buildPayload(supabase);
+    const payload = { ...(await buildPayload(supabase)), tables: await buildTables(supabase, dhakaToday()) };
     const body = JSON.stringify(payload);
     cache = { at: now, body };
     return new Response(body, {

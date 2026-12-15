@@ -73,7 +73,7 @@ function getRecognition(): SpeechRec | null {
   return Ctor ? (new Ctor() as SpeechRec) : null;
 }
 
-export default function SmcAiChat() {
+export default function SmcAiChat({ viewOnly = false }: { viewOnly?: boolean } = {}) {
   const { user, profile, isManager, isAdmin, isHistoricalManager } = useAuth();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
@@ -153,7 +153,9 @@ export default function SmcAiChat() {
     const writes = intents.filter(i => WRITE_KINDS.includes(i.kind));
     const reads = intents.filter(i => !WRITE_KINDS.includes(i.kind) && i.kind !== 'clarify' && i.kind !== 'unknown');
 
-    if (writes.length) {
+    if (viewOnly && writes.length) {
+      push('ai', '👀 এটা শুধু দেখার mode — মিল চালু/বন্ধ বা extra item change করতে আগে login করুন।');
+    } else if (writes.length) {
       // Extra needs the meal ON: meal OFF + extra for same meal/date
       // is a conflict — offer combined confirm (meal ON + extra).
       const extraMeals = new Set(
