@@ -168,3 +168,24 @@ const fallbackAuthContext: AuthContextType = {
 export function useAuth() {
   return useContext(AuthContext) ?? fallbackAuthContext;
 }
+
+/** Guest "View as" replica auth: same UI as an admin/manager, no session. */
+export function ViewAuthProvider({ profile, children }: { profile: Profile | null; children: ReactNode }) {
+  const [adminMode, setAdminMode] = useState(true);
+  const value: AuthContextType = {
+    user: { id: profile?.user_id || 'view-guest' } as User,
+    session: null,
+    profile,
+    roles: ['meal_manager', 'super_admin'],
+    loading: false,
+    isManager: true,
+    isAdmin: true,
+    isHistoricalManager: true,
+    adminMode,
+    enableAdminMode: () => setAdminMode(true),
+    disableAdminMode: () => setAdminMode(false),
+    signOut: async () => undefined,
+    refreshProfile: async () => undefined,
+  };
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
