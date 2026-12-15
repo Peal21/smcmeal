@@ -1,32 +1,58 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, Send, X, Sparkles, Check, Ban } from 'lucide-react';
+import { Bot, Send, X, Sparkles, Check, Ban, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
-import { parseIntent, validateIntent, type SmcIntent } from '@/lib/smcAi/intent';
-import { describeWrite, executeRead, executeWrite, type AiContext } from '@/lib/smcAi/actions';
+import {
+  parseIntents, validateIntents, validateIntent,
+  type SmcIntent, type ClarifyOption,
+} from '@/lib/smcAi/intent';
+import { describeWrites, executeRead, executeWrites, type AiContext } from '@/lib/smcAi/actions';
 
 /**
- * SMC AI (smc-ai-v1) — free inbuilt assistant.
- * Deterministic Bangla/Banglish intent engine first (zero cost);
- * unknown phrasing optionally goes to the smc-ai edge function
- * (Gemini/Groq free tiers, keys only in Supabase secrets) which may
- * return an allowlisted intent or a Bengali reply. Every write needs
- * an explicit confirm tap. Hidden when logged out.
+ * SMC AI (smc-ai-v2) — free inbuilt assistant with voice.
+ * Deterministic Bangla/Banglish intent engine first (zero cost):
+ * extra-meal servings, quantities, multi-command, ranges, follow-ups,
+ * clarification chips. Ambiguous/free-form input goes to the smc-ai
+ * edge function (Gemini free tier, key only in Supabase secrets) with
+ * chat history + user context; its structured intents are re-validated
+ * here. Every write needs an explicit confirm tap. Voice input via
+ * Web Speech API (bn-BD), optional voice reply via speechSynthesis —
+ * both browser built-in, completely free. Hidden when logged out.
  */
 
 type Msg = { id: number; role: 'user' | 'ai'; text: string };
-type Pending = { intent: SmcIntent; description: string } | null;
+type Pending = { intents: SmcIntent[]; description: string } | null;
 
 const QUICK = [
+  'কালকে extra lunch চালু করে দাও',
   'আমার মিলের স্ট্যাটাস কী?',
-  'কালকে লাঞ্চ বন্ধ করো',
-  'আগামীকাল দুটোই চালু করো',
-  'লাঞ্চে extra ডিম ভাজি দাও',
+  'কালকে লাঞ্চ বন্ধ, ডিনার চালু করো',
+  '২টা ডিম ভাজি extra দাও',
   'আমার বকেয়া কত?',
   'কাটঅফ কখন?',
 ];
 
+const WRITE_KINDS = ['meal_toggle', 'extra_add', 'extra_remove', 'extra_meal_add', 'extra_meal_remove'];
+
 let nextId = 1;
+
+// Minimal Web Speech API typings (not in TS DOM lib everywhere).
+type SpeechRec = {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((e: any) => void) | null;
+  onend: (() => void) | null;
+  onerror: ((e: any) => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+
+function getRecognition(): SpeechRec | null {
+  const w = window as any;
+  const Ctor = w.SpeechRecognition || w.webkitSpeechRecognition;
+  return Ctor ? (new Ctor() as SpeechRec) : null;
+}
 
 export default function SmcAiChat() {
   const { user, profile, isManager, isAdmin, isHistoricalManager } = useAuth();
@@ -34,8 +60,18 @@ export default function SmcAiChat() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Pending>(null);
+  const [clarify, setClarify] = useState<{ question: string; options: ClarifyOption[] } | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [listening, setListening] = useState(false);
+  const [voiceHint, setVoiceHint] = useState('');
+  const [voiceReply, setVoiceReply] = useState<boolean>(
+    () => typeof localStorage !== 'undefined' && localStorage.getItem('smc-ai-voice-reply') === '1',
+  );
   const scrollRef = useRef<HTMLDivElement>(null);
+  const recRef = useRef<SpeechRec | null>(null);
+  const lastWriteRef = useRef<SmcIntent | null>(null);
+  const msgsRef = useRef<Msg[]>([]);
+  msgsRef.current = msgs;
 
   const ctx: AiContext | null = user
     ? {
@@ -48,32 +84,84 @@ export default function SmcAiChat() {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-  }, [msgs, pending, busy, open]);
+  }, [msgs, pending, clarify, busy, open]);
+
+  useEffect(() => () => {
+    try { recRef.current?.stop(); } catch { /* noop */ }
+    if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+  }, []);
 
   if (!user || !ctx) return null;
 
-  const push = (role: Msg['role'], text: string) =>
-    setMsgs(prev => [...prev.slice(-60), { id: nextId++, role, text }]);
+  const speak = (text: string) => {
+    if (!voiceReply || typeof speechSynthesis === 'undefined') return;
+    try {
+      speechSynthesis.cancel();
+      const clean = text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}✅❌⚠️⏰]/gu, '').replace(/[*_`#]/g, '').slice(0, 420);
+      const u = new SpeechSynthesisUtterance(clean);
+      u.lang = 'bn-BD';
+      const bnVoice = speechSynthesis.getVoices().find(v => v.lang?.toLowerCase().startsWith('bn'));
+      if (bnVoice) u.voice = bnVoice;
+      u.rate = 1.02;
+      speechSynthesis.speak(u);
+    } catch { /* voice reply is optional */ }
+  };
 
-  const handleIntent = async (intent: SmcIntent) => {
-    const description = describeWrite(intent);
-    if (description) {
-      setPending({ intent, description });
-      push('ai', `নিশ্চিত করুন 👇\n${description}`);
-      return;
+  const push = (role: Msg['role'], text: string) => {
+    setMsgs(prev => [...prev.slice(-60), { id: nextId++, role, text }]);
+    if (role === 'ai') speak(text);
+  };
+
+  const handleIntents = async (intents: SmcIntent[]) => {
+    const clarifyIntent = intents.find(i => i.kind === 'clarify');
+    const writes = intents.filter(i => WRITE_KINDS.includes(i.kind));
+    const reads = intents.filter(i => !WRITE_KINDS.includes(i.kind) && i.kind !== 'clarify' && i.kind !== 'unknown');
+
+    if (writes.length) {
+      lastWriteRef.current = writes[writes.length - 1];
+      const description = await describeWrites(ctx, writes);
+      if (description) {
+        setPending({ intents: writes, description });
+        push('ai', `নিশ্চিত করুন 👇\n${description}`);
+      }
     }
-    push('ai', await executeRead(ctx, intent));
+    for (const read of reads) {
+      push('ai', await executeRead(ctx, read));
+    }
+    if (clarifyIntent && clarifyIntent.kind === 'clarify') {
+      setClarify({ question: clarifyIntent.question, options: clarifyIntent.options });
+      push('ai', clarifyIntent.question);
+    }
+    return writes.length + reads.length + (clarifyIntent ? 1 : 0) > 0;
   };
 
   const askLlm = async (text: string): Promise<boolean> => {
     try {
+      const history = msgsRef.current.slice(-8).map(m => ({ role: m.role, text: m.text.slice(0, 300) }));
       const { data, error } = await supabase.functions.invoke('smc-ai', {
-        body: { message: text, isPrivileged: ctx.isPrivileged },
+        body: {
+          message: text,
+          history,
+          context: {
+            name: ctx.name,
+            roll: ctx.roll,
+            isPrivileged: ctx.isPrivileged,
+            today: new Date().toISOString().slice(0, 10),
+          },
+        },
       });
       if (error || !data || data.available === false) return false;
-      const intent = validateIntent(data.intent);
-      if (intent) {
-        await handleIntent(intent);
+      const intents = validateIntents(data.intents ?? data.intent);
+      if (intents.length) {
+        if (typeof data.reply === 'string' && data.reply.trim() && !intents.some(i => WRITE_KINDS.includes(i.kind))) {
+          push('ai', data.reply.trim());
+        }
+        await handleIntents(intents);
+        return true;
+      }
+      const single = validateIntent(data.intent);
+      if (single) {
+        await handleIntents([single]);
         return true;
       }
       if (typeof data.reply === 'string' && data.reply.trim()) {
@@ -90,19 +178,40 @@ export default function SmcAiChat() {
     const text = (raw ?? input).trim();
     if (!text || busy) return;
     setInput('');
+    setVoiceHint('');
     setPending(null);
+    setClarify(null);
     push('user', text);
     setBusy(true);
     try {
-      const intent = parseIntent(text);
-      if (intent.kind === 'unknown') {
+      const intents = parseIntents(text, new Date(), lastWriteRef.current);
+      const unknown = intents.every(i => i.kind === 'unknown');
+      // Free-form / question-like phrasing benefits from the LLM even
+      // when the engine matched something shallow.
+      const freeForm = /কেন|কীভাবে|কিভাবে|পরামর্শ|সাজেশন|বুঝিয়ে|বুঝাও|keno|kivabe|poramorsho|suggestion|bujiye/.test(text.toLowerCase());
+      if (unknown || freeForm) {
         const handled = await askLlm(text);
-        if (!handled) {
-          push('ai', 'বুঝতে পারিনি 🤔 এভাবে বলুন: "কালকে লাঞ্চ বন্ধ করো", "extra ডিম ভাজি দাও", "আমার বকেয়া কত?" — অথবা "সাহায্য" লিখুন।');
+        if (handled) return;
+        if (unknown) {
+          push('ai', 'ঠিক বুঝতে পারিনি 🤔 এভাবে বলুন: "কালকে extra lunch চালু করে দাও", "২টা ডিম ভাজি extra দাও", "কালকে lunch off, dinner on করো", "আমার বকেয়া কত?" — অথবা 🎤 মাইকে মুখে বলুন।');
+          return;
         }
-      } else {
-        await handleIntent(intent);
       }
+      await handleIntents(intents);
+    } catch (e: any) {
+      push('ai', `❌ সমস্যা হয়েছে: ${e?.message || 'আবার চেষ্টা করুন'}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const chooseClarify = async (option: ClarifyOption) => {
+    if (busy) return;
+    setClarify(null);
+    push('user', option.label);
+    setBusy(true);
+    try {
+      await handleIntents([option.intent]);
     } catch (e: any) {
       push('ai', `❌ সমস্যা হয়েছে: ${e?.message || 'আবার চেষ্টা করুন'}`);
     } finally {
@@ -112,16 +221,74 @@ export default function SmcAiChat() {
 
   const confirm = async () => {
     if (!pending || busy) return;
-    const { intent } = pending;
+    const { intents } = pending;
     setPending(null);
     setBusy(true);
     try {
-      push('ai', await executeWrite(ctx, intent));
+      push('ai', await executeWrites(ctx, intents));
     } catch (e: any) {
       push('ai', `❌ সমস্যা হয়েছে: ${e?.message || 'আবার চেষ্টা করুন'}`);
     } finally {
       setBusy(false);
     }
+  };
+
+  const toggleVoice = () => {
+    if (listening) {
+      try { recRef.current?.stop(); } catch { /* noop */ }
+      setListening(false);
+      return;
+    }
+    const rec = getRecognition();
+    if (!rec) {
+      push('ai', '🎤 দুঃখিত, এই browser-এ voice input সাপোর্ট করে না (Chrome/Edge-এ কাজ করে)। লিখে বললেও আমি সব বুঝব — যেমন "কালকে extra lunch চালু করে দাও"।');
+      return;
+    }
+    rec.lang = 'bn-BD';
+    rec.interimResults = true;
+    rec.continuous = false;
+    let finalText = '';
+    rec.onresult = (e: any) => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) finalText += r[0].transcript;
+        else interim += r[0].transcript;
+      }
+      setInput((finalText + interim).trim());
+    };
+    rec.onerror = (e: any) => {
+      setListening(false);
+      if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
+        push('ai', '🎤 মাইকের অনুমতি পাইনি। Browser-এর address bar থেকে microphone Allow করে আবার চেষ্টা করুন, অথবা লিখে বলুন।');
+      } else if (e?.error === 'no-speech') {
+        setVoiceHint('কিছু শুনতে পাইনি — আবার মাইক চেপে বলুন।');
+      }
+    };
+    rec.onend = () => {
+      setListening(false);
+      if (finalText.trim()) {
+        setInput(finalText.trim());
+        setVoiceHint('🎤 শুনেছি! ঠিক থাকলে Send চাপুন, ভুল হলে লিখে ঠিক করুন।');
+      }
+    };
+    recRef.current = rec;
+    try {
+      rec.start();
+      setListening(true);
+      setVoiceHint('🎤 শুনছি… বাংলায় বলুন, যেমন "কালকে extra lunch চালু করে দাও"');
+    } catch {
+      setListening(false);
+    }
+  };
+
+  const toggleVoiceReply = () => {
+    setVoiceReply(prev => {
+      const next = !prev;
+      try { localStorage.setItem('smc-ai-voice-reply', next ? '1' : '0'); } catch { /* noop */ }
+      if (!next && typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+      return next;
+    });
   };
 
   return (
@@ -131,7 +298,7 @@ export default function SmcAiChat() {
         type="button"
         onClick={() => setOpen(v => !v)}
         aria-label="SMC AI সহকারী খুলুন"
-        data-smc-ai="smc-ai-v1"
+        data-smc-ai="smc-ai-v2"
         className="smc-ai-fab fixed bottom-24 right-4 z-[65] flex h-14 w-14 items-center justify-center rounded-full text-white shadow-[0_12px_32px_-8px_rgba(37,99,235,0.7)] md:bottom-6"
       >
         {open ? <X className="h-6 w-6" /> : <Bot className="h-7 w-7" />}
@@ -146,7 +313,7 @@ export default function SmcAiChat() {
         <div
           role="dialog"
           aria-label="SMC AI চ্যাট"
-          className="smc-ai-panel fixed bottom-40 right-3 z-[65] flex h-[min(560px,68dvh)] w-[min(384px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-sky-400/40 bg-canvas/95 shadow-[0_24px_64px_-16px_rgba(2,132,199,0.55)] backdrop-blur-xl md:bottom-24 md:right-4"
+          className="smc-ai-panel fixed bottom-40 right-3 z-[65] flex h-[min(580px,70dvh)] w-[min(384px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-sky-400/40 bg-canvas/95 shadow-[0_24px_64px_-16px_rgba(2,132,199,0.55)] backdrop-blur-xl md:bottom-24 md:right-4"
         >
           <div className="smc-ai-header flex items-center gap-2.5 px-4 py-3 text-white">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/20">
@@ -154,13 +321,22 @@ export default function SmcAiChat() {
             </span>
             <div className="min-w-0">
               <p className="font-bengali text-sm font-bold leading-tight">SMC AI সহকারী</p>
-              <p className="font-bengali text-[11px] text-white/85">বাংলা / Banglish-এ বলুন, মিলের কাজ করে দেব</p>
+              <p className="font-bengali text-[11px] text-white/85">বাংলা / Banglish-এ লিখুন বা 🎤 মুখে বলুন</p>
             </div>
+            <button
+              type="button"
+              onClick={toggleVoiceReply}
+              aria-label={voiceReply ? 'ভয়েস উত্তর বন্ধ করুন' : 'ভয়েস উত্তর চালু করুন'}
+              title={voiceReply ? 'ভয়েস উত্তর: চালু' : 'ভয়েস উত্তর: বন্ধ'}
+              className="ml-auto flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/20"
+            >
+              {voiceReply ? <Volume2 className="h-5 w-5" /> : <VolumeX className="h-5 w-5 opacity-70" />}
+            </button>
             <button
               type="button"
               onClick={() => setOpen(false)}
               aria-label="বন্ধ করুন"
-              className="ml-auto flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/20"
+              className="flex h-9 w-9 items-center justify-center rounded-full transition hover:bg-white/20"
             >
               <X className="h-5 w-5" />
             </button>
@@ -169,7 +345,7 @@ export default function SmcAiChat() {
           <div ref={scrollRef} className="flex-1 space-y-2.5 overflow-y-auto px-3 py-3">
             {msgs.length === 0 && (
               <div className="smc-ai-msg-ai max-w-[88%] whitespace-pre-line rounded-2xl rounded-bl-md px-3.5 py-2.5 font-bengali text-sm leading-relaxed">
-                আসসালামু আলাইকুম! 👋 আমি SMC AI। মিল চালু/বন্ধ, extra item, বকেয়া, কাটঅফ — শুধু বাংলায় বা Banglish-এ লিখুন। প্রতিটা পরিবর্তনের আগে confirm চাইব।
+                আসসালামু আলাইকুম! 👋 আমি SMC AI। "কালকে extra lunch চালু করে দাও", "২টা ডিম ভাজি extra দাও", "শুক্রবার পর্যন্ত lunch off" — লিখে বা 🎤 মাইকে মুখে বললেই বুঝব। প্রতিটা পরিবর্তনের আগে confirm চাইব।
               </div>
             )}
             {msgs.map(m => (
@@ -187,6 +363,20 @@ export default function SmcAiChat() {
             {busy && (
               <div className="smc-ai-msg-ai flex w-16 items-center justify-center gap-1 rounded-2xl rounded-bl-md px-3 py-3" aria-label="ভাবছি">
                 <span className="smc-ai-dot" /><span className="smc-ai-dot" style={{ animationDelay: '150ms' }} /><span className="smc-ai-dot" style={{ animationDelay: '300ms' }} />
+              </div>
+            )}
+            {clarify && !busy && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {clarify.options.map(o => (
+                  <button
+                    key={o.label}
+                    type="button"
+                    onClick={() => void chooseClarify(o)}
+                    className="min-h-[40px] rounded-full border border-sky-400/50 bg-sky-500/15 px-3.5 py-2 font-bengali text-sm font-semibold text-sky-700 transition hover:bg-sky-500/30 active:scale-95 dark:text-sky-200"
+                  >
+                    {o.label}
+                  </button>
+                ))}
               </div>
             )}
             {pending && !busy && (
@@ -222,16 +412,33 @@ export default function SmcAiChat() {
             ))}
           </div>
 
+          {voiceHint && (
+            <p className="px-3 pb-1.5 font-bengali text-xs font-medium text-sky-700 dark:text-sky-300" role="status">
+              {voiceHint}
+            </p>
+          )}
+
           <form
             className="flex items-center gap-2 border-t border-hairline px-3 py-2.5"
             onSubmit={e => { e.preventDefault(); void send(); }}
           >
+            <button
+              type="button"
+              onClick={toggleVoice}
+              aria-label={listening ? 'শোনা বন্ধ করুন' : 'ভয়েসে বলুন'}
+              title="ভয়েসে বলুন"
+              className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white transition active:scale-95 ${
+                listening ? 'smc-ai-mic-listening bg-rose-500' : 'bg-gradient-to-br from-sky-500 to-violet-600'
+              }`}
+            >
+              {listening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+            </button>
             <input
               value={input}
               onChange={e => setInput(e.target.value)}
-              placeholder="লিখুন… যেমন: kalke lunch off koro"
+              placeholder={listening ? 'শুনছি…' : 'লিখুন… যেমন: kalke extra lunch chalu koro'}
               aria-label="SMC AI-কে বার্তা লিখুন"
-              className="min-h-[44px] flex-1 rounded-xl border border-hairline bg-sunken px-3.5 font-bengali text-sm text-ink outline-none placeholder:text-ink-muted focus:border-sky-400"
+              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-hairline bg-sunken px-3.5 font-bengali text-sm text-ink outline-none placeholder:text-ink-muted focus:border-sky-400"
             />
             <button
               type="submit"

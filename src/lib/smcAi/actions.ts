@@ -54,8 +54,13 @@ export function isEditable(dateStr: string, cutoff: { hour: number; minute: numb
 
 const mealLabel = (m: string) => (m === 'lunch' ? 'লাঞ্চ' : m === 'dinner' ? 'ডিনার' : 'লাঞ্চ + ডিনার');
 
+const itemLabels = (items: string[]) => items.map(v => EXTRA_ITEMS[v]?.label || v).join(', ');
+
 export function describeWrite(intent: SmcIntent): string | null {
   if (intent.kind === 'meal_toggle') {
+    if (intent.dateStrs?.length) {
+      return `${prettyDate(intent.dateStrs[0])} থেকে ${prettyDate(intent.dateStrs[intent.dateStrs.length - 1])} পর্যন্ত (${intent.dateStrs.length} দিন) ${mealLabel(intent.meal)} ${intent.on ? 'চালু ✅' : 'বন্ধ ❌'}${!intent.on ? '\n⚠️ বন্ধ করলে ওই দিনগুলোর extra item-ও বন্ধ হয়ে যাবে।' : ''}`;
+    }
     const dateStr = resolveDate(intent);
     return `${prettyDate(dateStr)} তারিখের ${mealLabel(intent.meal)} ${intent.on ? 'চালু ✅' : 'বন্ধ ❌'}${!intent.on && intent.offTodayOnly ? ' (শুধু ওই দিনের জন্য)' : ''}${!intent.on ? '\n⚠️ বন্ধ করলে ওই মিলের extra item-ও বন্ধ হয়ে যাবে।' : ''}`;
   }
@@ -63,7 +68,42 @@ export function describeWrite(intent: SmcIntent): string | null {
     const dateStr = resolveDate(intent);
     return `${prettyDate(dateStr)} তারিখের ${mealLabel(intent.meal)} extra: ${EXTRA_ITEMS[intent.item]?.label || intent.item} ${intent.kind === 'extra_add' ? 'যোগ ➕' : 'বাদ ➖'}`;
   }
+  if (intent.kind === 'extra_meal_add') {
+    const dateStr = resolveDate(intent);
+    return `${prettyDate(dateStr)} তারিখে Extra ${mealLabel(intent.meal)} চালু 🍽️ — ${intent.quantity}টা serving (${itemLabels(intent.items)})`;
+  }
+  if (intent.kind === 'extra_meal_remove') {
+    const dateStr = resolveDate(intent);
+    return intent.quantity
+      ? `${prettyDate(dateStr)} তারিখের Extra ${mealLabel(intent.meal)} থেকে ${intent.quantity}টা serving কমানো ➖`
+      : `${prettyDate(dateStr)} তারিখের Extra ${mealLabel(intent.meal)} সম্পূর্ণ বন্ধ ❌ (সব serving + extra item বাদ যাবে)`;
+  }
   return null;
+}
+
+/** Describe a combined confirm card; fetches current extras for removals. */
+export async function describeWrites(ctx: AiContext, intents: SmcIntent[]): Promise<string | null> {
+  const parts: string[] = [];
+  for (const intent of intents) {
+    let d = describeWrite(intent);
+    if (!d) continue;
+    if (intent.kind === 'extra_meal_remove') {
+      const dateStr = resolveDate(intent);
+      const [{ data: rows }, daily] = await Promise.all([
+        supabase.from('extra_meals').select('quantity, extra_option')
+          .eq('user_id', ctx.userId).eq('meal_date', dateStr).eq('meal_type', intent.meal),
+        getOrCreateRow(ctx.userId, dateStr),
+      ]);
+      const servings = (rows || []).reduce((a: number, r: any) => a + (Number(r.quantity) || 0), 0);
+      const items = (rows || []).flatMap((r: any) => String(r.extra_option || '').split(',').map((x: string) => x.trim()).filter(Boolean));
+      const regular = String(daily?.[`${intent.meal}_extra_option`] || '').split(',').map((x: string) => x.trim()).filter(Boolean);
+      d += servings || regular.length
+        ? `\nএখন আছে: ${servings}টা serving${items.length ? ` (${itemLabels(items)})` : ''}${regular.length ? ` · extra item: ${itemLabels(regular)}` : ''}`
+        : '\nএখন কোনো extra নেই — বন্ধ করার কিছু নেই।';
+    }
+    parts.push(d);
+  }
+  return parts.length ? parts.join('\n') : null;
 }
 
 async function getOrCreateRow(userId: string, dateStr: string) {
@@ -145,7 +185,88 @@ export async function executeWrite(ctx: AiContext, intent: SmcIntent): Promise<s
     return `✅ হয়ে গেছে! ${prettyDate(dateStr)}-এর ${mealLabel(intent.meal)} extra এখন: ${labels || 'কোনো আইটেম নেই'}।`;
   }
 
+  if (intent.kind === 'extra_meal_add' || intent.kind === 'extra_meal_remove') {
+    const dateStr = resolveDate(intent);
+    if (!isEditable(dateStr, cutoff)) {
+      return `⏰ কাটঅফ পার হয়ে গেছে, ${prettyDate(dateStr)}-এর extra এখন আর পরিবর্তন করা যাবে না।`;
+    }
+    const { data: rows } = await supabase.from('extra_meals').select('*')
+      .eq('user_id', ctx.userId).eq('meal_date', dateStr).eq('meal_type', intent.meal);
+    const existing = (rows || [])[0] as any | undefined;
+    const feast = [1, 5].includes(new Date(dateStr + 'T00:00:00').getDay());
+    const notify = (qty: number, items: string[]) => void sendTelegramMealNotification({
+      userId: ctx.userId, roll: ctx.roll, name: ctx.name,
+      message: `🍽️ <b>Extra ${mealLabel(intent.meal)} আপডেট হয়েছে</b> (SMC AI)\n📅 ${prettyDate(dateStr)}\n👤 <b>${escapeHtml(ctx.name)}</b> · রোল <b>${escapeHtml(ctx.roll)}</b>\n🍽️ পরিমাণ: <b>${qty}</b>${feast && qty ? ' · Feast Day — ১টি = ৩ মিল' : ''}${items.length ? `\n🍖 ${escapeHtml(itemLabels(items))}` : ''}`,
+    });
+
+    if (intent.kind === 'extra_meal_add') {
+      const curQty = existing ? Number(existing.quantity) || 0 : 0;
+      const curItems = existing ? String(existing.extra_option || '').split(',').map((x: string) => x.trim()).filter(Boolean) : [];
+      const newQty = Math.min(10, curQty + intent.quantity);
+      const added = intent.items.slice(0, Math.max(0, newQty - curQty));
+      const newItems = [...curItems, ...added];
+      const payload = {
+        quantity: newQty,
+        extra_option: newItems.join(','),
+        is_feast_day: feast,
+        meal_count_equivalent: feast ? 3 : 1,
+      };
+      const { error } = existing
+        ? await supabase.from('extra_meals').update(payload as any).eq('id', existing.id)
+        : await supabase.from('extra_meals').insert({ user_id: ctx.userId, meal_date: dateStr, meal_type: intent.meal, ...payload } as any);
+      if (error) return `❌ আপডেট ব্যর্থ: ${error.message}`;
+      notify(newQty, newItems);
+      return `✅ হয়ে গেছে! ${prettyDate(dateStr)}-এর Extra ${mealLabel(intent.meal)} এখন ${newQty}টা serving (${itemLabels(newItems)})।${feast ? ' Feast Day — ১টি = ৩ মিল।' : ''}`;
+    }
+
+    // extra_meal_remove
+    if (!intent.quantity) {
+      // Remove everything: servings + regular extra option.
+      await supabase.from('extra_meals').delete()
+        .eq('user_id', ctx.userId).eq('meal_date', dateStr).eq('meal_type', intent.meal);
+      const daily = await getOrCreateRow(ctx.userId, dateStr);
+      if (daily) {
+        await supabase.from('daily_meals').update({ [`${intent.meal}_extra_option`]: null }).eq('id', daily.id);
+      }
+      notify(0, []);
+      return `✅ হয়ে গেছে! ${prettyDate(dateStr)}-এর Extra ${mealLabel(intent.meal)} সম্পূর্ণ বন্ধ করা হয়েছে।`;
+    }
+    if (!existing) return `ℹ️ ${prettyDate(dateStr)}-এর Extra ${mealLabel(intent.meal)}-এ কোনো serving নেই, কমানোর কিছু নেই।`;
+    const curQty = Number(existing.quantity) || 0;
+    const newQty = Math.max(0, curQty - intent.quantity);
+    const curItems = String(existing.extra_option || '').split(',').map((x: string) => x.trim()).filter(Boolean);
+    const newItems = curItems.slice(0, newQty);
+    if (newQty === 0) {
+      await supabase.from('extra_meals').delete().eq('id', existing.id);
+    } else {
+      const { error } = await supabase.from('extra_meals')
+        .update({ quantity: newQty, extra_option: newItems.join(',') } as any).eq('id', existing.id);
+      if (error) return `❌ আপডেট ব্যর্থ: ${error.message}`;
+    }
+    notify(newQty, newItems);
+    return `✅ হয়ে গেছে! ${prettyDate(dateStr)}-এর Extra ${mealLabel(intent.meal)} এখন ${newQty}টা serving${newItems.length ? ` (${itemLabels(newItems)})` : ''}।`;
+  }
+
   return 'এই কাজটা আমি সরাসরি করতে পারি না।';
+}
+
+/** Execute several confirmed writes (multi-command), reporting each. */
+export async function executeWrites(ctx: AiContext, intents: SmcIntent[]): Promise<string> {
+  const results: string[] = [];
+  for (const intent of intents) {
+    if (intent.kind === 'meal_toggle' && intent.dateStrs?.length) {
+      const lines: string[] = [];
+      for (const dateStr of intent.dateStrs) {
+        lines.push(await executeWrite(ctx, { ...intent, dateStr, dateStrs: undefined }));
+      }
+      const ok = lines.filter(l => l.startsWith('✅')).length;
+      const skipped = lines.filter(l => !l.startsWith('✅'));
+      results.push(`✅ ${intent.dateStrs.length} দিনের মধ্যে ${ok} দিনের ${mealLabel(intent.meal)} ${intent.on ? 'চালু' : 'বন্ধ'} করা হয়েছে (${prettyDate(intent.dateStrs[0])} → ${prettyDate(intent.dateStrs[intent.dateStrs.length - 1])})।${skipped.length ? `\n${skipped[0]}` : ''}`);
+    } else {
+      results.push(await executeWrite(ctx, intent));
+    }
+  }
+  return results.join('\n');
 }
 
 const onOff = (v: unknown) => (v ? 'চালু ✅' : 'বন্ধ ❌');
@@ -163,6 +284,10 @@ export async function executeRead(ctx: AiContext, intent: SmcIntent): Promise<st
         '• "কালকে লাঞ্চ বন্ধ করো" / "kalke dinner off koro"',
         '• "আগামীকাল দুটোই চালু করো"',
         '• "লাঞ্চে extra ডিম ভাজি দাও" / "extra গরু বাদ দাও"',
+        '• "কালকে extra lunch চালু করে দাও" / "extra dinner বন্ধ করো"',
+        '• "২টা ডিম ভাজি extra দাও" · "শুক্রবার পর্যন্ত lunch off"',
+        '• "কালকে lunch off, dinner on, ডিম পোচ add করো" (একসাথে অনেক কাজ)',
+        '• 🎤 মাইক বাটনে চেপে মুখে বললেও হবে',
         '• "আমার মিলের স্ট্যাটাস কী?"',
         '• "আমার বকেয়া কত?"',
         '• "কাটঅফ কখন?"',
@@ -179,12 +304,23 @@ export async function executeRead(ctx: AiContext, intent: SmcIntent): Promise<st
     }
     case 'status': {
       const dateStr = resolveDate(intent);
-      const row = await getOrCreateRow(ctx.userId, dateStr);
-      if (!row) return `📅 ${prettyDate(dateStr)}: এখনো কোনো আপডেট দেননি (ডিফল্ট অনুযায়ী মিল চালু ধরা হয়)।`;
+      const [row, { data: servings }] = await Promise.all([
+        getOrCreateRow(ctx.userId, dateStr),
+        supabase.from('extra_meals').select('meal_type, quantity, extra_option')
+          .eq('user_id', ctx.userId).eq('meal_date', dateStr),
+      ]);
+      const servingText = (type: string) => {
+        const rows = (servings || []).filter((r: any) => r.meal_type === type);
+        const qty = rows.reduce((a: number, r: any) => a + (Number(r.quantity) || 0), 0);
+        if (!qty) return '';
+        const items = rows.flatMap((r: any) => String(r.extra_option || '').split(',').map((x: string) => x.trim()).filter(Boolean));
+        return ` · Extra serving: ${qty}টা (${itemLabels(items)})`;
+      };
+      if (!row && !(servings || []).length) return `📅 ${prettyDate(dateStr)}: এখনো কোনো আপডেট দেননি (ডিফল্ট অনুযায়ী মিল চালু ধরা হয়)।`;
       return [
         `📅 ${prettyDate(dateStr)} — আপনার মিল:`,
-        `☀️ লাঞ্চ: ${onOff(row.lunch)}${row.lunch_off_today_only ? ' (শুধু ওই দিন)' : ''} · Extra: ${extraLabels(row.lunch_extra_option)}`,
-        `🌙 ডিনার: ${onOff(row.dinner)}${row.dinner_off_today_only ? ' (শুধু ওই দিন)' : ''} · Extra: ${extraLabels(row.dinner_extra_option)}`,
+        `☀️ লাঞ্চ: ${onOff(row?.lunch)}${row?.lunch_off_today_only ? ' (শুধু ওই দিন)' : ''} · Extra: ${extraLabels(row?.lunch_extra_option)}${servingText('lunch')}`,
+        `🌙 ডিনার: ${onOff(row?.dinner)}${row?.dinner_off_today_only ? ' (শুধু ওই দিন)' : ''} · Extra: ${extraLabels(row?.dinner_extra_option)}${servingText('dinner')}`,
       ].join('\n');
     }
     case 'due': {
@@ -226,7 +362,7 @@ export async function executeRead(ctx: AiContext, intent: SmcIntent): Promise<st
     case 'not_updated':
     case 'extra_counts': {
       if (!ctx.isPrivileged) return '🔒 এই তথ্য শুধু ম্যানেজার/অ্যাডমিন দেখতে পারেন।';
-      const dateStr = format(addDays(new Date(), 1), 'yyyy-MM-dd');
+      const dateStr = format(addDays(new Date(), intent.kind === 'counts' ? intent.dateOffset : 1), 'yyyy-MM-dd');
       const [mealsRes, profilesRes, extrasRes] = await Promise.all([
         supabase.from('daily_meals').select('user_id, lunch, dinner, lunch_extra_option, dinner_extra_option').eq('meal_date', dateStr),
         supabase.from('profiles').select('user_id, full_name, roll_number, is_active').eq('is_active', true),
@@ -238,7 +374,7 @@ export async function executeRead(ctx: AiContext, intent: SmcIntent): Promise<st
         const lunchOn = meals.filter(m => m.lunch).length;
         const dinnerOn = meals.filter(m => m.dinner).length;
         return [
-          `📊 আগামীকাল (${prettyDate(dateStr)})-এর হিসাব:`,
+          `📊 ${prettyDate(dateStr)}-এর হিসাব:`,
           `☀️ লাঞ্চ চালু: ${lunchOn} জন · বন্ধ: ${meals.length - lunchOn} জন`,
           `🌙 ডিনার চালু: ${dinnerOn} জন · বন্ধ: ${meals.length - dinnerOn} জন`,
           `👥 আপডেট দিয়েছেন: ${meals.length}/${profiles.length} জন`,
