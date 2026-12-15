@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { playToggleOnSound, playToggleOffSound, playSuccessSound, playClickSound } from '@/lib/sounds';
+import { extraItemLabel, fillDefaultExtraItems, makeCustomToken, isMealOn } from '@/lib/extraItems';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
@@ -193,6 +194,8 @@ export default function StudentDashboard() {
   
   const [showExtraItemDialog, setShowExtraItemDialog] = useState(false);
   const [pendingExtraOption, setPendingExtraOption] = useState<string[]>([]);
+  const [customExtraText, setCustomExtraText] = useState('');
+  const [monthExtraTotal, setMonthExtraTotal] = useState(0);
   const [editingExtraMealId, setEditingExtraMealId] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [historyMeals, setHistoryMeals] = useState<any[]>([]);
@@ -207,7 +210,7 @@ export default function StudentDashboard() {
   const tomorrowExtraLunch = tomorrowExtras.find(em => em.meal_type === 'lunch');
   const tomorrowExtraDinner = tomorrowExtras.find(em => em.meal_type === 'dinner');
   // Extra-meal count (meal equivalents) this month, for the stat strip delta.
-  const extraMealTotal = myExtraMeals.reduce((a, e) => a + (Number(e.quantity) || 0) * getExtraMealEquivalent(e), 0);
+  const extraMealTotal = monthExtraTotal; // meal-ON-filtered in fetchMonthStats
   const notified9 = useRef(false);
   const notified945 = useRef(false);
   const [cutoffTime, setCutoffTime] = useState<CutoffTime>({ hour: 22, minute: 0 });
@@ -481,14 +484,18 @@ export default function StudentDashboard() {
     const [mealsRes, extraRes] = await Promise.all([
       supabase.from('daily_meals').select('lunch, dinner, meal_date')
         .eq('user_id', user.id).gte('meal_date', startOfMonth).lte('meal_date', endOfMonth),
-      supabase.from('extra_meals').select('quantity, meal_count_equivalent')
+      supabase.from('extra_meals').select('meal_date, meal_type, quantity, meal_count_equivalent')
         .eq('user_id', user.id).gte('meal_date', startOfMonth).lte('meal_date', endOfMonth),
     ]);
 
     const regularMeals = (mealsRes.data || []).reduce((acc, m) => {
       return acc + (m.lunch ? 1 : 0) + (m.dinner ? 1 : 0);
     }, 0);
-    const extraMealCount = (extraRes.data || []).reduce((a, e) => a + (Number(e.quantity) || 0) * getExtraMealEquivalent(e), 0);
+    const mealByDate = new Map((mealsRes.data || []).map(m => [m.meal_date, m]));
+    const extraMealCount = (extraRes.data || [])
+      .filter(e => isMealOn(mealByDate.get(e.meal_date), e.meal_type))
+      .reduce((a, e) => a + (Number(e.quantity) || 0) * getExtraMealEquivalent(e), 0);
+    setMonthExtraTotal(extraMealCount);
     let totalMeals = regularMeals + extraMealCount;
 
     let totalPaid = 0;
@@ -732,6 +739,10 @@ export default function StudentDashboard() {
 
   const toggleExtra = async (value: string, checked: boolean) => {
     if (!user) return;
+    if (checked && todayMeal && !todayMeal.lunch) {
+      toast.error('লাঞ্চ বন্ধ আছে — extra item নিতে আগে লাঞ্চ চালু করুন');
+      return;
+    }
     if (isCutoffPassed(cutoffTime)) { toast.error('কাটঅফ টাইমের পর Extra item পরিবর্তন করা যাবে না'); return; }
     let current = getSelectedExtras();
     if (checked) {
@@ -753,7 +764,7 @@ export default function StudentDashboard() {
     fetchTodayMeal();
     playClickSound();
     {
-      const itemLabels = current.map(v => EXTRA_LABEL_MAP[v] || v).join(', ');
+      const itemLabels = current.map(v => extraItemLabel(v)).join(', ');
       void sendTelegramMealNotification({
         userId: user.id,
         roll: profile?.roll_number || '',
@@ -808,14 +819,22 @@ export default function StudentDashboard() {
     if (isCutoffPassed(cutoffTime)) { toast.error('কাটঅফ টাইমের পর Extra মিল যোগ করা যাবে না'); return; }
     const qty = parseInt(extraQuantity) || 0;
     if (qty < 1 || qty > 10) { toast.error('১ থেকে ১০ এর মধ্যে দিন'); return; }
+    if (todayMeal && !todayMeal[extraMealType as 'lunch' | 'dinner']) {
+      toast.error(`${extraMealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার'} বন্ধ আছে — extra item নিতে আগে মিল চালু করুন`);
+      return;
+    }
     setEditingExtraMealId(null);
-    // No pre-selection: the user must actively choose the item(s).
+    // Nothing selected => গরু default on confirm.
     setPendingExtraOption([]);
     setShowExtraItemDialog(true);
   };
 
   const handleIncTomorrowExtra = (type: 'lunch' | 'dinner') => {
     if (isCutoffPassed(cutoffTime)) { toast.error('কাটঅফ টাইমের পর Extra মিল পরিবর্তন করা যাবে না'); return; }
+    if (todayMeal && !todayMeal[type]) {
+      toast.error(`${type === 'lunch' ? 'লাঞ্চ' : 'ডিনার'} বন্ধ আছে — extra item নিতে আগে মিল চালু করুন`);
+      return;
+    }
     const existing = type === 'lunch' ? tomorrowExtraLunch : tomorrowExtraDinner;
     if (existing) {
       setEditingExtraMealId(existing.id);
@@ -828,7 +847,7 @@ export default function StudentDashboard() {
       setEditingExtraMealId(null);
       setExtraMealType(type);
       setExtraQuantity('1');
-      // No pre-selection on turning extra ON — user selects the item.
+      // Nothing selected => গরু default on confirm.
       setPendingExtraOption([]);
       setShowExtraItemDialog(true);
     }
@@ -871,6 +890,10 @@ export default function StudentDashboard() {
 
   const openEditExtraDialog = (em: any) => {
     if (!canEditExtraMeal(em.meal_date)) { toast.error('এই দিনের Extra মিল আর পরিবর্তন করা যাবে না'); return; }
+    if (em.meal_date === mealDate && todayMeal && !todayMeal[em.meal_type]) {
+      toast.error(`${em.meal_type === 'lunch' ? 'লাঞ্চ' : 'ডিনার'} বন্ধ আছে — extra item নিতে আগে মিল চালু করুন`);
+      return;
+    }
     setEditingExtraMealId(em.id);
     setExtraMealType(em.meal_type);
     setExtraQuantity(String(em.quantity));
@@ -907,12 +930,9 @@ export default function StudentDashboard() {
     if (!user) return;
     const qty = parseInt(extraQuantity) || 0;
     if (qty < 1) { toast.error('সংখ্যা কমপক্ষে ১ হতে হবে'); return; }
-    if (pendingExtraOption.length !== qty) {
-      toast.error(`${qty}টি serving — তাই ঠিক ${qty}টি item বাছাই করুন (এখন ${pendingExtraOption.length}টি)`);
-      return;
-    }
-
-    const extraOptionStr = pendingExtraOption.join(',');
+    // Compulsory choice: unselected servings get গরু default.
+    const finalItems = fillDefaultExtraItems(pendingExtraOption, qty);
+    const extraOptionStr = finalItems.join(',');
     const mealDateObj = new Date(mealDate + 'T00:00:00');
     const dayOfWeek = mealDateObj.getDay();
     const isFeast = dayOfWeek === 1 || dayOfWeek === 5;
@@ -943,7 +963,7 @@ export default function StudentDashboard() {
         userId: user.id,
         roll: profile?.roll_number || '',
         name: profile?.full_name || '',
-        message: `✏️ <b>Extra ${extraLabel} আপডেট হয়েছে</b>\n📅 ${dateDisplay}\n👤 <b>${escapeHtml(profile?.full_name || '')}</b> · রোল <b>${escapeHtml(profile?.roll_number || '')}</b>\n🍽️ পরিমাণ: <b>${qty}</b>${isFeast ? ' · Feast Day — ১টি = ৩ মিল' : ''}\n🍖 ${escapeHtml(pendingExtraOption.map(v => EXTRA_LABEL_MAP[v] || v).join(', '))}`,
+        message: `✏️ <b>Extra ${extraLabel} আপডেট হয়েছে</b>\n📅 ${dateDisplay}\n👤 <b>${escapeHtml(profile?.full_name || '')}</b> · রোল <b>${escapeHtml(profile?.roll_number || '')}</b>\n🍽️ পরিমাণ: <b>${qty}</b>${isFeast ? ' · Feast Day — ১টি = ৩ মিল' : ''}\n🍖 ${escapeHtml(finalItems.map(v => extraItemLabel(v)).join(', '))}`,
       });
       notify('আপডেট হয়েছে');
     } else {
@@ -972,7 +992,7 @@ export default function StudentDashboard() {
         userId: user.id,
         roll: profile?.roll_number || '',
         name: profile?.full_name || '',
-        message: `➕ <b>Extra ${extraLabel} যোগ হয়েছে</b>\n📅 ${dateDisplay}\n👤 <b>${escapeHtml(profile?.full_name || '')}</b> · রোল <b>${escapeHtml(profile?.roll_number || '')}</b>\n🍽️ পরিমাণ: <b>${qty}</b>${isFeast ? ' · Feast Day — ১টি = ৩ মিল' : ''}\n🍖 ${escapeHtml(pendingExtraOption.map(v => EXTRA_LABEL_MAP[v] || v).join(', '))}`,
+        message: `➕ <b>Extra ${extraLabel} যোগ হয়েছে</b>\n📅 ${dateDisplay}\n👤 <b>${escapeHtml(profile?.full_name || '')}</b> · রোল <b>${escapeHtml(profile?.roll_number || '')}</b>\n🍽️ পরিমাণ: <b>${qty}</b>${isFeast ? ' · Feast Day — ১টি = ৩ মিল' : ''}\n🍖 ${escapeHtml(finalItems.map(v => extraItemLabel(v)).join(', '))}`,
       });
       notify(`${qty}টি অতিরিক্ত ${extraMealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার'} যোগ হয়েছে${isFeast ? ' (Feast Day — ১টি = ৩ মিল)' : ''}`);
       setExtraQuantity('0');
@@ -1126,7 +1146,7 @@ export default function StudentDashboard() {
           on={!!todayMeal?.lunch}
           hasRow={!!todayMeal}
           offTodayOnly={!!todayMeal?.lunch_off_today_only}
-          extraQty={tomorrowExtraLunch?.quantity || 0}
+          extraQty={todayMeal?.lunch ? tomorrowExtraLunch?.quantity || 0 : 0}
           cutoff={cutoff}
           onToggle={() => handleMealRowToggle('lunch')}
         />
@@ -1138,7 +1158,7 @@ export default function StudentDashboard() {
           on={!!todayMeal?.dinner}
           hasRow={!!todayMeal}
           offTodayOnly={!!todayMeal?.dinner_off_today_only}
-          extraQty={tomorrowExtraDinner?.quantity || 0}
+          extraQty={todayMeal?.dinner ? tomorrowExtraDinner?.quantity || 0 : 0}
           cutoff={cutoff}
           onToggle={() => handleMealRowToggle('dinner')}
         />
@@ -1284,7 +1304,7 @@ export default function StudentDashboard() {
               </div>
               <div>
                 <p className="font-semibold font-bengali text-sm text-ink">লাঞ্চ অতিরিক্ত (Lunch Extra)</p>
-                {tomorrowExtraLunch && (
+                {tomorrowExtraLunch && todayMeal?.lunch && (
                   <p className="text-xs text-ink-muted font-bengali mt-0.5">
                     মোট মিল: {tomorrowExtraLunch.quantity * tomorrowExtraLunch.meal_count_equivalent} মিল {tomorrowExtraLunch.is_feast_day ? '(Feast Day ×3)' : ''}
                   </p>
@@ -1304,7 +1324,7 @@ export default function StudentDashboard() {
                 <Minus className="h-4 w-4" />
               </Button>
               <span className="font-bold font-data tabular text-base w-6 text-center text-ink">
-                {tomorrowExtraLunch?.quantity || 0}
+                {todayMeal?.lunch ? tomorrowExtraLunch?.quantity || 0 : 0}
               </span>
               <Button
                 type="button"
@@ -1320,7 +1340,7 @@ export default function StudentDashboard() {
           </div>
           
           {/* Lunch Extra Item Badges */}
-          {tomorrowExtraLunch && (
+          {tomorrowExtraLunch && todayMeal?.lunch && (
             <div className="text-xs font-bengali text-ink-muted bg-sunken p-2 rounded-lg border border-hairline flex items-center justify-between gap-1.5 flex-wrap">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span>আইটেম:</span>
@@ -1330,7 +1350,7 @@ export default function StudentDashboard() {
                     const counts = items.reduce((acc: Record<string, number>, v: string) => { acc[v] = (acc[v] || 0) + 1; return acc; }, {});
                     return Object.entries(counts).map(([v, c]) => (
                       <Badge key={v} variant="secondary" className="text-[10px] px-1.5 py-0">
-                        {EXTRA_LABEL_MAP[v] || v}{(c as number) > 1 ? ` × ${c}` : ''}
+                        {extraItemLabel(v)}{(c as number) > 1 ? ` × ${c}` : ''}
                       </Badge>
                     ));
                   })()
@@ -1358,7 +1378,7 @@ export default function StudentDashboard() {
               </div>
               <div>
                 <p className="font-semibold font-bengali text-sm text-ink">ডিনার অতিরিক্ত (Dinner Extra)</p>
-                {tomorrowExtraDinner && (
+                {tomorrowExtraDinner && todayMeal?.dinner && (
                   <p className="text-xs text-ink-muted font-bengali mt-0.5">
                     মোট মিল: {tomorrowExtraDinner.quantity * tomorrowExtraDinner.meal_count_equivalent} মিল {tomorrowExtraDinner.is_feast_day ? '(Feast Day ×3)' : ''}
                   </p>
@@ -1378,7 +1398,7 @@ export default function StudentDashboard() {
                 <Minus className="h-4 w-4" />
               </Button>
               <span className="font-bold font-data tabular text-base w-6 text-center text-ink">
-                {tomorrowExtraDinner?.quantity || 0}
+                {todayMeal?.dinner ? tomorrowExtraDinner?.quantity || 0 : 0}
               </span>
               <Button
                 type="button"
@@ -1394,7 +1414,7 @@ export default function StudentDashboard() {
           </div>
           
           {/* Dinner Extra Item Badges */}
-          {tomorrowExtraDinner && (
+          {tomorrowExtraDinner && todayMeal?.dinner && (
             <div className="text-xs font-bengali text-ink-muted bg-sunken p-2 rounded-lg border border-hairline flex items-center justify-between gap-1.5 flex-wrap">
               <div className="flex items-center gap-1.5 flex-wrap">
                 <span>আইটেম:</span>
@@ -1404,7 +1424,7 @@ export default function StudentDashboard() {
                     const counts = items.reduce((acc: Record<string, number>, v: string) => { acc[v] = (acc[v] || 0) + 1; return acc; }, {});
                     return Object.entries(counts).map(([v, c]) => (
                       <Badge key={v} variant="secondary" className="text-[10px] px-1.5 py-0">
-                        {EXTRA_LABEL_MAP[v] || v}{(c as number) > 1 ? ` × ${c}` : ''}
+                        {extraItemLabel(v)}{(c as number) > 1 ? ` × ${c}` : ''}
                       </Badge>
                     ));
                   })()
@@ -1436,7 +1456,7 @@ export default function StudentDashboard() {
                       {em.extra_option && (() => {
                         const items = em.extra_option.split(',').map((s: string) => s.trim()).filter(Boolean);
                         const counts = items.reduce((acc: Record<string, number>, v: string) => { acc[v] = (acc[v] || 0) + 1; return acc; }, {});
-                        const label = Object.entries(counts).map(([v, c]) => `${EXTRA_LABEL_MAP[v] || v}${(c as number) > 1 ? `×${c}` : ''}`).join(', ');
+                        const label = Object.entries(counts).map(([v, c]) => `${extraItemLabel(v)}${(c as number) > 1 ? `×${c}` : ''}`).join(', ');
                         return <span className="ml-1 font-data text-[10px] tabular text-ink-muted">[{label}]</span>;
                       })()}
                       {em.reason && <span className="text-ink-muted ml-1 font-bengali">({em.reason})</span>}
@@ -1688,7 +1708,7 @@ export default function StudentDashboard() {
                       const dayIdx = getDay(d);
                       const isFeast = dayIdx === 1 || dayIdx === 5;
                       const extras = (m.lunch_extra_option || '').split(',').map((s: string) => s.trim()).filter(Boolean);
-                      const extraLabels = extras.map((v: string) => EXTRA_LABEL_MAP[v] || v);
+                      const extraLabels = extras.map((v: string) => extraItemLabel(v));
                       const dayExtras = historyExtras.filter(e => e.meal_date === dateStr);
                       const regCount = (m.lunch ? 1 : 0) + (m.dinner ? 1 : 0);
                       const exCount = dayExtras.reduce((a, e) => a + (Number(e.quantity) || 0) * getExtraMealEquivalent(e), 0);
@@ -1768,7 +1788,7 @@ export default function StudentDashboard() {
           <DialogHeader>
             <DialogTitle className="font-bengali text-ink">🍳 {editingExtraMealId ? 'এক্সট্রা মিল এডিট' : 'এক্সট্রা মিলের আইটেম বাছুন'}</DialogTitle>
             <DialogDescription className="font-bengali text-xs text-ink-muted">
-              এক্সট্রা {extraMealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার'} × {extraQuantity} serving — ঠিক {parseInt(extraQuantity) || 0}টি আইটেম বাছুন
+              এক্সট্রা {extraMealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার'} × {extraQuantity} serving — গরু / খাসি / মুরগি বাছুন; না বাছলে গরু (default)
             </DialogDescription>
           </DialogHeader>
           {editingExtraMealId && (
@@ -1791,7 +1811,7 @@ export default function StudentDashboard() {
           )}
           {/* Main extra items: গরু / খাসি / গরু-খাসির পরিবর্তে মুরগি — nothing pre-selected */}
           <div className="space-y-2">
-            <p className="font-bengali text-xs font-bold text-ink-secondary">🍖 মূল আইটেম বাছুন</p>
+            <p className="font-bengali text-xs font-bold text-ink-secondary">🍖 মূল আইটেম বাছুন (না বাছলে গরু)</p>
             {EXTRA_OPTIONS.filter(o => o.group === 'meat').map(o => {
               const count = pendingExtraOption.filter(v => v === o.value).length;
               return (
@@ -1820,27 +1840,38 @@ export default function StudentDashboard() {
               );
             })}
           </div>
+          <div className="flex items-center gap-2">
+            <input
+              value={customExtraText}
+              onChange={e => setCustomExtraText(e.target.value.slice(0, 40))}
+              placeholder="তুমি কি চাও extra item-এ? নিজের item লিখুন"
+              className="min-h-[44px] flex-1 rounded-lg border border-hairline bg-sunken px-3 font-bengali text-sm"
+            />
+            <Button type="button" variant="outline" className="font-bengali" disabled={!customExtraText.trim()}
+              onClick={() => { const t = makeCustomToken(customExtraText); if (t) { incExtraItem(t); setCustomExtraText(''); } }}>
+              Custom যোগ
+            </Button>
+          </div>
           {(() => {
             const qty = parseInt(extraQuantity) || 0;
             const sel = pendingExtraOption.length;
-            const match = sel === qty;
             return (
-              <div className={`text-xs font-bengali p-2 rounded-md border ${match ? 'bg-brand-50 border-brand-700/30 text-brand-700' : 'bg-danger-bg border-danger/30 text-danger'}`}>
-                নির্বাচিত: {sel}টি / প্রয়োজন: {qty}টি {match ? '✓' : '✗'}
+              <div className="text-xs font-bengali p-2 rounded-md border bg-brand-50 border-brand-700/30 text-brand-700">
+                নির্বাচিত: {sel}টি / {qty}টি{sel < qty ? ` — বাকি ${qty - sel}টি গরু (default)` : ' ✓'}
               </div>
             );
           })()}
           {pendingExtraOption.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
-              {EXTRA_OPTIONS.filter(o => pendingExtraOption.includes(o.value)).map(o => {
-                const count = pendingExtraOption.filter(v => v === o.value).length;
-                return <Badge key={o.value} className="font-bengali text-xs bg-brand-100 text-brand-700 border-brand-700/30">{o.label} × {count}</Badge>;
+              {Array.from(new Set(pendingExtraOption)).map(v => {
+                const count = pendingExtraOption.filter(x => x === v).length;
+                return <Badge key={v} className="font-bengali text-xs bg-brand-100 text-brand-700 border-brand-700/30">{extraItemLabel(v)} × {count}</Badge>;
               })}
             </div>
           )}
           <div className="flex gap-2 pt-2">
             <Button variant="outline" className="flex-1 font-bengali" onClick={() => { setShowExtraItemDialog(false); setEditingExtraMealId(null); }}>বাতিল</Button>
-            <Button className="flex-1 font-bengali" onClick={confirmAddExtraMeal} disabled={pendingExtraOption.length !== (parseInt(extraQuantity) || 0)}>
+            <Button className="flex-1 font-bengali" onClick={confirmAddExtraMeal}>
               <Check className="h-4 w-4 mr-1" /> {editingExtraMealId ? 'আপডেট' : 'নিশ্চিত'}
             </Button>
           </div>

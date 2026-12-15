@@ -50,24 +50,15 @@ describe('SMC AI intent engine (Bangla + Banglish)', () => {
 });
 
 describe('SMC AI v2 — extra lunch/dinner servings', () => {
-  it('extra lunch ON with no item asks which item (chips)', () => {
-    const intent = parseIntent('আমার কালকে extra lunch চালু করে দাও', NOW);
-    expect(intent.kind).toBe('clarify');
-    if (intent.kind === 'clarify') {
-      expect(intent.question).toContain('Extra lunch');
-      // গরু/খাসি/মুরগি primary first, egg secondary, none pre-selected
-      expect(intent.options.map(o => o.label)).toEqual([
-        'গরু', 'খাসি', 'গরু/খাসির পরিবর্তে মুরগি', 'ডিম ভাজি', 'ডিম পোচ',
-      ]);
-      expect(intent.options.slice(0, 3).every(o => o.primary)).toBe(true);
-      expect(intent.options.slice(3).every(o => o.primary === false)).toBe(true);
-      expect(intent.options[0].intent).toMatchObject({
-        kind: 'extra_meal_add', meal: 'lunch', quantity: 1, items: ['beef'], dateOffset: 1,
-      });
-    }
+  it('extra lunch ON with no item defaults to গরু (compulsory choice)', () => {
+    expect(parseIntent('আমার কালকে extra lunch চালু করে দাও', NOW)).toMatchObject({
+      kind: 'extra_meal_add', meal: 'lunch', quantity: 1, items: ['beef'], dateOffset: 1,
+    });
   });
-  it('extra dinner ON in Banglish also clarifies item', () => {
-    expect(parseIntent('kalke extra dinner on koro', NOW)).toMatchObject({ kind: 'clarify' });
+  it('extra dinner ON in Banglish also defaults to গরু', () => {
+    expect(parseIntent('kalke extra dinner on koro', NOW)).toMatchObject({
+      kind: 'extra_meal_add', meal: 'dinner', items: ['beef'],
+    });
   });
   it('extra lunch with named item adds a serving directly', () => {
     expect(parseIntent('কালকে extra lunch-এ ডিম ভাজি দাও', NOW)).toMatchObject({
@@ -90,7 +81,7 @@ describe('SMC AI v2 — extra lunch/dinner servings', () => {
     expect(intent.kind).toBe('clarify');
     if (intent.kind === 'clarify') {
       expect(intent.options).toHaveLength(2);
-      expect(intent.options[0].intent.kind).toBe('clarify'); // then item chips
+      expect(intent.options[0].intent).toMatchObject({ kind: 'extra_meal_add', meal: 'lunch', items: ['beef'] });
     }
   });
 });

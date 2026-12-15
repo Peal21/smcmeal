@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 import { format, getDay } from 'date-fns';
 import { Plus, CalendarIcon, Utensils, Trash2, Edit2, Check, X } from 'lucide-react';
 import { fetchResolvedMealMonth, getMealMonthDateRange } from '@/lib/mealMonth';
+import { extraItemLabel, fillDefaultExtraItems, makeCustomToken } from '@/lib/extraItems';
 import AdminDeleteConfirm from './AdminDeleteConfirm';
 import { sortByRoll } from '@/lib/sortMembers';
 import { getExtraMealEquivalent, isDefaultFeastDay } from '@/lib/feastDay';
@@ -63,6 +64,7 @@ export default function ExtraMealManager() {
   const [reason, setReason] = useState('guest');
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [addExtraOptions, setAddExtraOptions] = useState<string[]>([]);
+  const [customExtraText, setCustomExtraText] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editState, setEditState] = useState<EditState>({
     quantity: '1', mealType: 'lunch', reason: 'guest',
@@ -133,14 +135,21 @@ export default function ExtraMealManager() {
     });
   };
 
+  const mealIsOff = async (userId: string, dateStr: string, type: 'lunch' | 'dinner') => {
+    const { data } = await supabase.from('daily_meals').select('lunch, dinner')
+      .eq('user_id', userId).eq('meal_date', dateStr).maybeSingle();
+    return !!data && !data[type];
+  };
+
   const addExtraMeal = async () => {
     if (!selectedMember || !user) return;
     const qty = parseFloat(quantity) || 0;
     if (qty < 1) { toast.error('সংখ্যা কমপক্ষে ১ হতে হবে'); return; }
-    if (addExtraOptions.length !== qty) {
-      toast.error(`${qty}টি serving — তাই ঠিক ${qty}টি item বাছাই করুন (এখন ${addExtraOptions.length}টি)`);
+    if (await mealIsOff(selectedMember, format(selectedDate, 'yyyy-MM-dd'), mealType)) {
+      toast.error(`${mealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার'} বন্ধ আছে — extra item নিতে আগে মিল চালু করুন`);
       return;
     }
+    const finalItems = fillDefaultExtraItems(addExtraOptions, qty);
     const feast = isFeastDay(selectedDate);
     const mealCountEquivalent = feast ? 3 : 1;
 
@@ -153,13 +162,13 @@ export default function ExtraMealManager() {
       is_feast_day: feast,
       meal_count_equivalent: mealCountEquivalent,
       added_by: user.id,
-      extra_option: addExtraOptions.join(',') || null,
+      extra_option: finalItems.join(',') || null,
     });
 
     if (error) toast.error(error.message);
     else {
       const label = mealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার';
-      const itemLabels = addExtraOptions.map(v => EXTRA_LABEL_MAP[v] || v).join(', ');
+      const itemLabels = finalItems.map(v => extraItemLabel(v)).join(', ');
       notifyStudentTelegram(selectedMember, `➕ <b>Extra ${label} যোগ হয়েছে</b> <i>(ম্যানেজার আপডেট করেছেন)</i>\n📅 ${format(selectedDate, 'dd MMM yyyy')}\n🍽️ পরিমাণ: <b>${qty}</b>${feast ? ' · Feast Day — ১টি = ৩ মিল' : ''}${itemLabels ? `\n🍖 ${escapeHtml(itemLabels)}` : ''}`);
       toast.success(`Extra মিল যোগ হয়েছে${feast ? ' (Feast Day — ১ মিল = ৩ মিল)' : ''}`);
       setQuantity('0');
@@ -223,10 +232,12 @@ export default function ExtraMealManager() {
   const updateExtra = async (id: string) => {
     const qty = parseFloat(editState.quantity) || 1;
     const mce = parseFloat(editState.mealCountEquivalent) || 1;
-    if (editState.extraOptions.length !== qty) {
-      toast.error(`${qty}টি serving — তাই ঠিক ${qty}টি item বাছাই করুন (এখন ${editState.extraOptions.length}টি)`);
+    const row0 = extras.find(e => e.id === id);
+    if (row0 && await mealIsOff(row0.user_id, format(editState.mealDate, 'yyyy-MM-dd'), editState.mealType)) {
+      toast.error(`${editState.mealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার'} বন্ধ আছে — extra item নিতে আগে মিল চালু করুন`);
       return;
     }
+    const finalItems = fillDefaultExtraItems(editState.extraOptions, qty);
     const { error } = await supabase.from('extra_meals').update({
       quantity: qty,
       meal_type: editState.mealType,
@@ -234,14 +245,14 @@ export default function ExtraMealManager() {
       is_feast_day: editState.isFeastDay,
       meal_count_equivalent: mce,
       meal_date: format(editState.mealDate, 'yyyy-MM-dd'),
-      extra_option: editState.extraOptions.join(',') || null,
+      extra_option: finalItems.join(',') || null,
     } as any).eq('id', id);
     if (error) toast.error(error.message);
     else {
       const row = extras.find(e => e.id === id);
       if (row) {
         const label = editState.mealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার';
-        const itemLabels = editState.extraOptions.map(v => EXTRA_LABEL_MAP[v] || v).join(', ');
+        const itemLabels = finalItems.map(v => extraItemLabel(v)).join(', ');
         notifyStudentTelegram(row.user_id, `✏️ <b>Extra ${label} আপডেট হয়েছে</b> <i>(ম্যানেজার আপডেট করেছেন)</i>\n📅 ${format(editState.mealDate, 'dd MMM yyyy')}\n🍽️ পরিমাণ: <b>${qty}</b>${itemLabels ? `\n🍖 ${escapeHtml(itemLabels)}` : ''}`);
       }
       toast.success('আপডেট হয়েছে'); setEditingId(null); fetchData();
@@ -312,7 +323,7 @@ export default function ExtraMealManager() {
               </Select>
             </div>
             <div>
-              <Label className="font-bengali">Extra Item (গরু/খাসি)</Label>
+              <Label className="font-bengali">Extra Item (না বাছলে গরু)</Label>
               <Popover>
                 <PopoverTrigger asChild>
                   <Button variant="outline" className="w-full justify-between font-bengali text-sm" disabled={parseFloat(quantity) <= 0}>
@@ -321,7 +332,7 @@ export default function ExtraMealManager() {
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-64 p-2 space-y-1">
-                  <p className="text-xs font-bengali text-muted-foreground">নির্বাচিত: {addExtraOptions.length}/{parseFloat(quantity) || 0}টি</p>
+                  <p className="text-xs font-bengali text-muted-foreground">নির্বাচিত: {addExtraOptions.length}/{parseFloat(quantity) || 0}টি — না বাছলে গরু default</p>
                   {EXTRA_OPTIONS_LIST.map(o => {
                     const count = addExtraOptions.filter(v => v === o.value).length;
                     return (
@@ -335,6 +346,15 @@ export default function ExtraMealManager() {
                       </div>
                     );
                   })}
+                  <div className="flex items-center gap-1 pt-1">
+                    <input value={customExtraText} onChange={e => setCustomExtraText(e.target.value.slice(0, 40))}
+                      placeholder="তুমি কি চাও extra item-এ?" className="min-h-[36px] flex-1 rounded border border-hairline px-2 font-bengali text-xs" />
+                    <Button type="button" size="sm" variant="outline" className="font-bengali text-xs" disabled={!customExtraText.trim()}
+                      onClick={() => { const t = makeCustomToken(customExtraText); if (t) { incAddExtra(t); setCustomExtraText(''); } }}>Custom</Button>
+                  </div>
+                  {addExtraOptions.some(v => v.startsWith('custom:')) && (
+                    <p className="font-bengali text-[11px] text-muted-foreground">Custom: {addExtraOptions.filter(v => v.startsWith('custom:')).map(v => extraItemLabel(v)).join(', ')}</p>
+                  )}
                 </PopoverContent>
               </Popover>
             </div>
@@ -483,7 +503,7 @@ export default function ExtraMealManager() {
                             </Button>
                           </PopoverTrigger>
                           <PopoverContent className="w-64 p-2 space-y-1">
-                            <p className="text-xs font-bengali text-muted-foreground">নির্বাচিত: {editState.extraOptions.length}/{parseFloat(editState.quantity) || 0}টি</p>
+                            <p className="text-xs font-bengali text-muted-foreground">নির্বাচিত: {editState.extraOptions.length}/{parseFloat(editState.quantity) || 0}টি — না বাছলে গরু default</p>
                             {EXTRA_OPTIONS_LIST.map(o => {
                               const count = editState.extraOptions.filter(v => v === o.value).length;
                               return (
@@ -497,6 +517,15 @@ export default function ExtraMealManager() {
                                 </div>
                               );
                             })}
+                            <div className="flex items-center gap-1 pt-1">
+                              <input value={customExtraText} onChange={e => setCustomExtraText(e.target.value.slice(0, 40))}
+                                placeholder="তুমি কি চাও extra item-এ?" className="min-h-[36px] flex-1 rounded border border-hairline px-2 font-bengali text-xs" />
+                              <Button type="button" size="sm" variant="outline" className="font-bengali text-xs" disabled={!customExtraText.trim()}
+                                onClick={() => { const t = makeCustomToken(customExtraText); if (t) { incEditExtra(t); setCustomExtraText(''); } }}>Custom</Button>
+                            </div>
+                            {editState.extraOptions.some(v => v.startsWith('custom:')) && (
+                              <p className="font-bengali text-[11px] text-muted-foreground">Custom: {editState.extraOptions.filter(v => v.startsWith('custom:')).map(v => extraItemLabel(v)).join(', ')}</p>
+                            )}
                           </PopoverContent>
                         </Popover>
                       ) : (
@@ -504,7 +533,7 @@ export default function ExtraMealManager() {
                           {e.extra_option ? (() => {
                             const items = e.extra_option.split(',').map((s: string) => s.trim()).filter(Boolean);
                             const counts = items.reduce((acc: Record<string, number>, v: string) => { acc[v] = (acc[v] || 0) + 1; return acc; }, {});
-                            return Object.entries(counts).map(([v, c]) => `${EXTRA_LABEL_MAP[v] || v}${(c as number) > 1 ? `×${c}` : ''}`).join(', ');
+                            return Object.entries(counts).map(([v, c]) => `${extraItemLabel(v)}${(c as number) > 1 ? `×${c}` : ''}`).join(', ');
                           })() : '—'}
                         </span>
                       )}

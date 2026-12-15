@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import AnimatedNumber from '@/components/AnimatedNumber';
 import ScrollReveal from '@/components/ScrollReveal';
 import { fetchResolvedMealMonth, getMealMonthDateRange, getMonthAccess, findMonthForDate } from '@/lib/mealMonth';
+import { extraItemLabel, fillDefaultExtraItems, makeCustomToken } from '@/lib/extraItems';
 import { sortByRoll } from '@/lib/sortMembers';
 import { getExtraMealEquivalent, isDefaultFeastDay } from '@/lib/feastDay';
 import { sendTelegramMealNotification, escapeHtml } from '@/lib/notify';
@@ -57,7 +58,7 @@ const parseOptionLabels = (raw?: string | null): string[] =>
     .split(',')
     .map(v => v.trim())
     .filter(Boolean)
-    .map(v => EXTRA_OPTIONS_MAP[v] || v);
+    .map(v => extraItemLabel(v));
 
 export default function MealOverview() {
   const { user, isManager, isAdmin, isHistoricalManager } = useAuth();
@@ -75,6 +76,7 @@ export default function MealOverview() {
     userId: string; mealType: 'lunch' | 'dinner'; existingId: string | null; quantity: number;
   } | null>(null);
   const [pendingExtraItems, setPendingExtraItems] = useState<string[]>([]);
+  const [customExtraText, setCustomExtraText] = useState('');
   const [months, setMonths] = useState<any[]>([]);
   // One-time landing: a past manager opens on his latest own month
   // instead of tomorrow (which is outside his months).
@@ -263,13 +265,18 @@ export default function MealOverview() {
 
   const openExtraDialog = (userId: string, mealType: 'lunch' | 'dinner') => {
     if (!canEdit) return;
+    const meal = dateMeals.find(m => m.user_id === userId);
+    if (meal && !meal[mealType]) {
+      toast.error(`${mealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার'} বন্ধ আছে — extra item নিতে আগে মিল চালু করুন`);
+      return;
+    }
     const existing = dateExtras.find(e => e.user_id === userId && e.meal_type === mealType);
     if (existing) {
       setExtraDialog({ userId, mealType, existingId: existing.id, quantity: existing.quantity + 1 });
       setPendingExtraItems((existing.extra_option || '').split(',').map((v: string) => v.trim()).filter(Boolean));
     } else {
       setExtraDialog({ userId, mealType, existingId: null, quantity: 1 });
-      setPendingExtraItems([]); // no pre-selection — manager/user actively selects
+      setPendingExtraItems([]); // nothing selected => গরু default on confirm
     }
   };
 
@@ -295,12 +302,10 @@ export default function MealOverview() {
   const confirmExtraDialog = async () => {
     if (!user || !canEdit || !extraDialog) return;
     const { userId, mealType, existingId, quantity } = extraDialog;
-    if (pendingExtraItems.length !== quantity) {
-      toast.error(`${quantity}টি serving — তাই ঠিক ${quantity}টি item বাছাই করুন (এখন ${pendingExtraItems.length}টি)`);
-      return;
-    }
+    // Compulsory choice: unselected servings get গরু default.
+    const finalItems = fillDefaultExtraItems(pendingExtraItems, quantity);
     const feast = isFeastDay(selectedDate);
-    const extraOptionStr = pendingExtraItems.join(',');
+    const extraOptionStr = finalItems.join(',');
     const { error } = existingId
       ? await supabase.from('extra_meals').update({
           quantity,
@@ -321,7 +326,7 @@ export default function MealOverview() {
         });
     if (error) { toast.error(error.message); return; }
     const label = mealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার';
-    const itemLabels = pendingExtraItems.map(v => EXTRA_OPTIONS_MAP[v] || v).join(', ');
+    const itemLabels = finalItems.map(v => extraItemLabel(v)).join(', ');
     notifyStudentTelegram(userId, `${existingId ? '✏️' : '➕'} <b>Extra ${label} ${existingId ? 'আপডেট হয়েছে' : 'যোগ হয়েছে'}</b> <i>(ম্যানেজার আপডেট করেছেন)</i>\n📅 ${format(new Date(selectedDate + 'T00:00:00'), 'dd MMM yyyy')}\n🍽️ পরিমাণ: <b>${quantity}</b>${feast ? ' · Feast Day — ১টি = ৩ মিল' : ''}\n🍖 ${escapeHtml(itemLabels)}`);
     toast.success('Extra মিল যোগ হয়েছে');
     setExtraDialog(null);
@@ -349,8 +354,8 @@ export default function MealOverview() {
     }
 
     const feast = isFeastDay(selectedDate);
-    const items = (extraRow?.extra_option || '').split(',').map((v: string) => v.trim()).filter(Boolean);
-    while (items.length > newQty) items.pop();
+    const items = fillDefaultExtraItems(
+      (extraRow?.extra_option || '').split(',').map((v: string) => v.trim()).filter(Boolean), newQty);
     const { error } = await supabase.from('extra_meals').update({
       quantity: newQty,
       extra_option: items.join(',') || null,
@@ -383,6 +388,10 @@ export default function MealOverview() {
   const managerToggleExtra = async (userId: string, mealType: 'lunch' | 'dinner', optionValue: string, checked: boolean) => {
     if (!canEdit) return;
     const existing = dateMeals.find(m => m.user_id === userId);
+    if (checked && existing && !existing[mealType]) {
+      toast.error(`${mealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার'} বন্ধ আছে — extra item নিতে আগে মিল চালু করুন`);
+      return;
+    }
     let currentExtras: string[] = [];
     if (mealType === 'lunch') {
       currentExtras = existing?.lunch_extra_option ? Array.from(new Set(existing.lunch_extra_option.split(',').map((s: string) => s.trim()).filter(Boolean))) : [];
@@ -413,7 +422,7 @@ export default function MealOverview() {
     }
     {
       const label = mealType === 'lunch' ? 'লাঞ্চ' : 'ডিনার';
-      const itemLabels = currentExtras.map(v => EXTRA_OPTIONS_MAP[v] || v).join(', ');
+      const itemLabels = currentExtras.map(v => extraItemLabel(v)).join(', ');
       notifyStudentTelegram(userId, `🍳 <b>${label} Extra item আপডেট হয়েছে</b> <i>(ম্যানেজার আপডেট করেছেন)</i>\n📅 ${format(new Date(selectedDate + 'T00:00:00'), 'dd MMM yyyy')}${itemLabels ? `\n🍖 ${escapeHtml(itemLabels)}` : '\n🍖 কোনো আইটেম নেই'}`);
     }
     toast.success('Extra item আপডেট হয়েছে');
@@ -519,12 +528,14 @@ export default function MealOverview() {
                   const userExtras = extrasMap.get(p.user_id) || [];
                   const lunchExtras = userExtras.filter(e => e.meal_type === 'lunch');
                   const dinnerExtras = userExtras.filter(e => e.meal_type === 'dinner');
-                  const extraLunchQty = lunchExtras.reduce((s, e) => s + e.quantity, 0);
-                  const extraDinnerQty = dinnerExtras.reduce((s, e) => s + e.quantity, 0);
-                  const extraMealEquiv = userExtras.reduce((s, e) => s + (Number(e.quantity) || 0) * getExtraMealEquivalent(e), 0);
+                  const extraLunchQty = meal?.lunch ? lunchExtras.reduce((s, e) => s + e.quantity, 0) : 0;
+                  const extraDinnerQty = meal?.dinner ? dinnerExtras.reduce((s, e) => s + e.quantity, 0) : 0;
+                  const extraMealEquiv = userExtras
+                    .filter(e => (e.meal_type === 'lunch' ? meal?.lunch : meal?.dinner))
+                    .reduce((s, e) => s + (Number(e.quantity) || 0) * getExtraMealEquivalent(e), 0);
                   const totalMeals = (meal?.lunch ? 1 : 0) + (meal?.dinner ? 1 : 0) + extraMealEquiv;
-                  const lunchOptionLabels = parseOptionLabels(meal?.lunch_extra_option);
-                  const dinnerOptionLabels = parseOptionLabels(meal?.dinner_extra_option);
+                  const lunchOptionLabels = meal?.lunch ? parseOptionLabels(meal?.lunch_extra_option) : [];
+                  const dinnerOptionLabels = meal?.dinner ? parseOptionLabels(meal?.dinner_extra_option) : [];
 
                   return (
                     <TableRow key={p.user_id} className="h-[52px] transition-colors hover:bg-brand-50/50 dark:hover:bg-white/[0.04]">
@@ -696,12 +707,12 @@ export default function MealOverview() {
               🍳 এক্সট্রা {extraDialog?.mealType === 'dinner' ? 'ডিনার' : 'লাঞ্চ'} — আইটেম বাছুন
             </DialogTitle>
             <DialogDescription className="font-bengali text-xs text-ink-muted">
-              {profiles.find(p => p.user_id === extraDialog?.userId)?.full_name || ''} · এক্সট্রা × {extraDialog?.quantity ?? 1} serving — ঠিক {extraDialog?.quantity ?? 1}টি আইটেম বাছুন (মূল আইটেম: গরু / খাসি / গরু-খাসির পরিবর্তে মুরগি)
+              {profiles.find(p => p.user_id === extraDialog?.userId)?.full_name || ''} · এক্সট্রা × {extraDialog?.quantity ?? 1} serving — গরু / খাসি / মুরগি বাছুন; না বাছলে গরু (default) দেওয়া হবে
             </DialogDescription>
           </DialogHeader>
           {/* Main extra items: গরু / খাসি / গরু-খাসির পরিবর্তে মুরগি — nothing pre-selected */}
           <div className="space-y-2">
-            <p className="font-bengali text-xs font-bold text-ink-secondary">🍖 মূল আইটেম বাছুন</p>
+            <p className="font-bengali text-xs font-bold text-ink-secondary">🍖 মূল আইটেম বাছুন (না বাছলে গরু)</p>
             {ALL_EXTRA_OPTIONS.filter(o => !o.group).map(o => {
               const count = pendingExtraItems.filter(v => v === o.value).length;
               return (
@@ -730,14 +741,32 @@ export default function MealOverview() {
               );
             })}
           </div>
+          <div className="flex items-center gap-2">
+            <input
+              value={customExtraText}
+              onChange={e => setCustomExtraText(e.target.value.slice(0, 40))}
+              placeholder="তুমি কি চাও extra item-এ? নিজের item লিখুন"
+              className="min-h-[44px] flex-1 rounded-lg border border-hairline bg-sunken px-3 font-bengali text-sm"
+            />
+            <Button type="button" variant="outline" className="font-bengali" disabled={!customExtraText.trim()}
+              onClick={() => { const t = makeCustomToken(customExtraText); if (t) { incPendingItem(t); setCustomExtraText(''); } }}>
+              Custom যোগ
+            </Button>
+          </div>
+          {pendingExtraItems.some(v => v.startsWith('custom:')) && (
+            <p className="font-bengali text-xs text-ink-secondary">
+              Custom: {pendingExtraItems.filter(v => v.startsWith('custom:')).map(v => extraItemLabel(v)).join(', ')}
+            </p>
+          )}
           {extraDialog && (
-            <div className={`text-xs font-bengali p-2 rounded-md border ${pendingExtraItems.length === extraDialog.quantity ? 'bg-brand-50 border-brand-700/30 text-brand-700' : 'bg-danger-bg border-danger/30 text-danger'}`}>
-              নির্বাচিত: {pendingExtraItems.length}টি / প্রয়োজন: {extraDialog.quantity}টি {pendingExtraItems.length === extraDialog.quantity ? '✓' : '✗'}
+            <div className="text-xs font-bengali p-2 rounded-md border bg-brand-50 border-brand-700/30 text-brand-700">
+              নির্বাচিত: {pendingExtraItems.length}টি / {extraDialog.quantity}টি
+              {pendingExtraItems.length < extraDialog.quantity ? ` — বাকি ${extraDialog.quantity - pendingExtraItems.length}টি গরু (default)` : ' ✓'}
             </div>
           )}
           <div className="flex gap-2 pt-2">
             <Button variant="outline" className="flex-1 font-bengali" onClick={() => { setExtraDialog(null); setPendingExtraItems([]); }}>বাতিল</Button>
-            <Button className="flex-1 font-bengali" onClick={confirmExtraDialog} disabled={!extraDialog || pendingExtraItems.length !== extraDialog.quantity}>
+            <Button className="flex-1 font-bengali" onClick={confirmExtraDialog} disabled={!extraDialog}>
               <Check className="h-4 w-4 mr-1" /> নিশ্চিত
             </Button>
           </div>

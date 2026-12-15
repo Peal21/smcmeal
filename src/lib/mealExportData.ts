@@ -1,3 +1,5 @@
+import { extraItemLabel, isMealOn } from './extraItems';
+
 export const EXTRA_LABEL_MAP: Record<string, string> = {
   beef: 'গরু',
   mutton: 'খাসি',
@@ -49,6 +51,7 @@ export interface Meal {
   lunch: boolean;
   dinner: boolean;
   lunch_extra_option: string | null;
+  dinner_extra_option?: string | null;
   meal_date?: string;
 }
 
@@ -89,6 +92,8 @@ export function buildMealExportData(
 
   if (extraMeals) {
     for (const extraMeal of extraMeals) {
+      // Extra only counts under an ON meal (orphan filter).
+      if (!isMealOn(mealMap.get(extraMeal.user_id), extraMeal.meal_type)) continue;
       const current = extraMap.get(extraMeal.user_id) || { extraLunch: 0, extraDinner: 0 };
       if (extraMeal.meal_type === 'lunch') current.extraLunch += extraMeal.quantity;
       else current.extraDinner += extraMeal.quantity;
@@ -127,12 +132,12 @@ export function buildMealExportData(
       totalLunch += lunchCount;
       totalDinner += dinnerCount;
 
-      const lunchRawExtraKeys = (meal?.lunch_extra_option || '')
+      const lunchRawExtraKeys = (meal?.lunch ? meal?.lunch_extra_option || '' : '')
         .split(',')
         .map((value) => value.trim())
         .filter(Boolean);
 
-      const dinnerRawExtraKeys = (meal?.dinner_extra_option || '')
+      const dinnerRawExtraKeys = (meal?.dinner ? meal?.dinner_extra_option || '' : '')
         .split(',')
         .map((value) => value.trim())
         .filter(Boolean);
@@ -146,7 +151,7 @@ export function buildMealExportData(
         : allRawKeys.filter((key) => key !== 'chicken');
 
       displayExtraKeys.forEach((key) => {
-        if (extraCounts[key] !== undefined) extraCounts[key] += 1;
+        extraCounts[key] = (extraCounts[key] || 0) + 1;
       });
 
       // Count occurrences of each extra key
@@ -157,7 +162,7 @@ export function buildMealExportData(
 
       const specialItems = userSpecialMap?.get(profile.user_id) || [];
       const countedLabels = Array.from(keyCounts.entries()).map(([key, count]) => {
-        const label = EXTRA_LABEL_MAP[key] || key;
+        const label = extraItemLabel(key);
         return count > 1 ? `${count}${label}` : `1${label}`;
       });
       const allExtraLabels = [...countedLabels, ...specialItems];
@@ -175,7 +180,7 @@ export function buildMealExportData(
         }
       }
       const otherCountedLabels = Array.from(otherKeyCounts.entries()).map(([key, count]) => {
-        const label = EXTRA_LABEL_MAP[key] || key;
+        const label = extraItemLabel(key);
         return count > 1 ? `${count}${label}` : `1${label}`;
       });
       const otherExtraLabels = [...otherCountedLabels, ...specialItems];
@@ -195,11 +200,17 @@ export function buildMealExportData(
 
   const maxRows = batches.length ? Math.max(...batches.map((batch) => batch.members.length)) : 0;
 
-  const extraSummary = EXTRA_SUMMARY_ORDER.filter((key) => extraCounts[key] > 0).map((key) => ({
-    key,
-    label: EXTRA_LABEL_MAP[key],
-    value: extraCounts[key],
-  }));
+  const extraSummary = [
+    ...EXTRA_SUMMARY_ORDER.filter((key) => extraCounts[key] > 0).map((key) => ({
+      key: key as string,
+      label: EXTRA_LABEL_MAP[key],
+      value: extraCounts[key],
+    })),
+    // Custom items group by their text.
+    ...Object.keys(extraCounts)
+      .filter((key) => !(EXTRA_SUMMARY_ORDER as readonly string[]).includes(key) && extraCounts[key] > 0)
+      .map((key) => ({ key, label: extraItemLabel(key), value: extraCounts[key] })),
+  ];
 
   return {
     batches,

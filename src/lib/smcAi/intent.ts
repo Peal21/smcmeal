@@ -17,7 +17,12 @@
  * "Extra lunch/dinner" in this system = extra_meals servings:
  * quantity servings, exactly one extra item per serving.
  * "লাঞ্চে extra ডিম ভাজি" = regular meal's extra option instead.
+ * Extra items are tied to the meal being ON (alex 2026-12-15):
+ * গরু/খাসি choice is compulsory — nothing selected means গরু
+ * automatically (default, always recorded); custom items are
+ * stored as `custom:<text>` tokens.
  */
+import { makeCustomToken, sanitizeCustomExtra, isCustomExtra, DEFAULT_EXTRA_ITEM } from '@/lib/extraItems';
 
 export type MealKind = 'lunch' | 'dinner' | 'both';
 
@@ -215,11 +220,30 @@ function itemChips(meal: 'lunch' | 'dinner', quantity: number, date: DateInfo): 
   }));
 }
 
+/**
+ * Custom extra item: "extra lunch-এ চিংড়ি দাও" / "custom: চিংড়ি".
+ * Returns a custom:<text> token when the named item is unlisted.
+ */
+function parseCustomItem(t: string): string | null {
+  const explicit = t.match(/custom\s*[:：]\s*(.+)$/);
+  if (explicit) return makeCustomToken(explicit[1].replace(/\s*(দাও|dao|চাই|chai|যোগ করো|add করো)\s*$/, ''));
+  const m = t.match(/(?:extra|এক্সট্রা|ekstra)\s*(?:lunch|dinner|লাঞ্চ|ডিনার)(?:-এ|-তে|ে|তে|e|te)?\s+(.+?)\s+(?:দাও|dao|চাই|chai|যোগ|jog|add)(?:\s|$)/);
+  if (!m) return null;
+  const candidate = m[1]
+    .replace(/^(একটা|একটি|দুইটা|দুটা|তিনটা|\d+\s*(?:টা|টি|ta|ti)?)\s+/, '')
+    .trim();
+  if (!candidate || candidate.length < 2) return null;
+  if (/^(চালু|বন্ধ|chalu|bondho|on|off)$/.test(candidate)) return null;
+  if (/(চালু|বন্ধ|chalu|bondho|করে|করো|kore|koro|\bon\b|\boff\b)/.test(candidate)) return null;
+  if (parseExtraItem(candidate)) return null;
+  return makeCustomToken(candidate);
+}
+
 function parseClause(t: string, now: Date, shared: DateInfo): SmcIntent {
   const own = parseDate(t, now);
   const date: DateInfo = own.explicit ? own : shared;
   const meal = parseMeal(t);
-  const item = parseExtraItem(t);
+  const item = parseExtraItem(t) || parseCustomItem(t);
   const qty = parseQuantity(t);
   const extraWord = has(t, ['extra', 'এক্সট্রা', 'ekstra', 'অতিরিক্ত', 'otirikto']);
   const off = has(t, OFF_WORDS);
@@ -240,10 +264,12 @@ function parseClause(t: string, now: Date, shared: DateInfo): SmcIntent {
     if (on || add || item) {
       const quantity = qty ?? 1;
       if (!item) {
+        // Compulsory গরু/খাসি choice: nothing selected => গরু
+        // automatically (default, always recorded).
         return {
-          kind: 'clarify',
-          question: `🍽️ ${meal === 'lunch' ? 'Extra lunch' : 'Extra dinner'} চালু করব — কোন আইটেমটা দেব? গরু, খাসি, নাকি গরু/খাসির পরিবর্তে মুরগি? ${quantity > 1 ? `(${quantity}টা serving)` : ''}`,
-          options: itemChips(meal, quantity, date),
+          kind: 'extra_meal_add', meal, quantity,
+          items: Array.from({ length: quantity }, () => DEFAULT_EXTRA_ITEM),
+          ...dateFields,
         };
       }
       return {
@@ -306,13 +332,13 @@ function parseClause(t: string, now: Date, shared: DateInfo): SmcIntent {
     }
     return {
       kind: 'clarify',
-      question: 'কোন মিলে extra চালু করব?',
+      question: 'কোন মিলে extra চালু করব? (আইটেম না বাছলে গরু default)',
       options: (['lunch', 'dinner'] as const).map(m => ({
-        label: m === 'lunch' ? '☀️ Extra lunch' : '🌙 Extra dinner',
+        label: m === 'lunch' ? '☀️ Extra lunch (গরু)' : '🌙 Extra dinner (গরু)',
         intent: {
-          kind: 'clarify',
-          question: `🍽️ ${m === 'lunch' ? 'Extra lunch' : 'Extra dinner'} — কোন আইটেমটা দেব? গরু, খাসি, নাকি গরু/খাসির পরিবর্তে মুরগি?`,
-          options: itemChips(m, qty ?? 1, date),
+          kind: 'extra_meal_add', meal: m, quantity: qty ?? 1,
+          items: Array.from({ length: qty ?? 1 }, () => DEFAULT_EXTRA_ITEM),
+          ...dateFields,
         } as SmcIntent,
       })),
     };
@@ -498,14 +524,21 @@ export function validateIntent(value: unknown, depth = 0): SmcIntent | null {
     case 'extra_add':
     case 'extra_remove': {
       const meal = v.meal === 'dinner' ? 'dinner' : 'lunch';
-      if (typeof v.item !== 'string' || !(v.item in EXTRA_ITEMS)) return null;
+      if (typeof v.item !== 'string') return null;
+      if (isCustomExtra(v.item)) {
+        const token = makeCustomToken(sanitizeCustomExtra(v.item.slice('custom:'.length)));
+        return token ? { kind: v.kind, meal, item: token, dateOffset, dateStr } : null;
+      }
+      if (!(v.item in EXTRA_ITEMS)) return null;
       return { kind: v.kind, meal, item: v.item, dateOffset, dateStr };
     }
     case 'extra_meal_add': {
       const meal = v.meal === 'dinner' ? 'dinner' : 'lunch';
       const quantity = typeof v.quantity === 'number' ? Math.min(10, Math.max(1, Math.floor(v.quantity))) : 1;
       const items = Array.isArray(v.items)
-        ? v.items.filter((i): i is string => typeof i === 'string' && i in EXTRA_ITEMS)
+        ? v.items
+            .filter((i): i is string => typeof i === 'string' && (i in EXTRA_ITEMS || isCustomExtra(i)))
+            .map(i => (isCustomExtra(i) ? makeCustomToken(i.slice('custom:'.length)) || DEFAULT_EXTRA_ITEM : i))
         : [];
       if (!items.length) return null;
       while (items.length < quantity) items.push(items[items.length - 1]);

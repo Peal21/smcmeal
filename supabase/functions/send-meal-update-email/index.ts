@@ -89,7 +89,7 @@ Deno.serve(async (req) => {
         egg_chicken_fry: 'ডিম ভাজি(পোল্ট্রি)', egg_chicken_poach: 'ডিম পোচ(পোল্ট্রি)',
       };
       const itemsLabel = extraOption 
-        ? extraOption.split(',').map((s: string) => EXTRA_LABEL_MAP[s.trim()] || s.trim()).join(', ')
+        ? extraOption.split(',').map((s: string) => s.trim().startsWith('custom:') ? s.trim().slice(7) : (EXTRA_LABEL_MAP[s.trim()] || s.trim())).join(', ')
         : 'কোনো নির্দিষ্ট আইটেম নেই';
 
       detailsHtml = `
