@@ -1,4 +1,8 @@
-// smc-ai v2 — free-LLM layer for the SMC AI assistant.
+// smc-ai v4 — free-LLM layer + voice transcription for SMC AI.
+// v4 adds action:"transcribe": the browser records audio with
+// MediaRecorder (works in Brave, where Web Speech API recognition
+// fails with a 'network' error because Brave blocks Google's speech
+// backend) and sends base64 audio here; Gemini transcribes it.
 //
 // The website's deterministic Bangla/Banglish intent engine handles
 // clear commands with NO keys and NO cost. This function handles
@@ -169,6 +173,64 @@ async function askGroq(key: string, message: string, history: ChatTurn[], contex
   return data?.choices?.[0]?.message?.content || null;
 }
 
+const TRANSCRIBE_PROMPT = `Transcribe this voice recording exactly as spoken. The speaker uses Bengali script, Banglish (Romanised Bengali), or a mix, about a hostel meal system. Keep meal terms exactly as spoken (extra lunch, extra dinner, গরু, খাসি, মুরগি, ডিম ভাজি, ডিম পোচ, lunch, dinner, on, off, চালু, বন্ধ). Output ONLY the transcript text, no quotes, no explanation. If there is no intelligible speech, output nothing.`;
+
+const AUDIO_MIMES = new Set([
+  "audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/mp3",
+  "audio/wav", "audio/aac", "audio/flac", "audio/opus", "audio/m4a",
+]);
+const MAX_AUDIO_BASE64 = 5_600_000; // ~4MB audio, client caps at 30s
+
+async function transcribeGemini(key: string, audioBase64: string, mimeType: string): Promise<string | null> {
+  for (const model of ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          contents: [{
+            role: "user",
+            parts: [
+              { text: TRANSCRIBE_PROMPT },
+              { inlineData: { mimeType, data: audioBase64 } },
+            ],
+          }],
+          generationConfig: { temperature: 0, maxOutputTokens: 400 },
+        }),
+      },
+    );
+    if (!res.ok) continue;
+    const data = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("").trim() || null;
+    if (text) return text.slice(0, 600);
+  }
+  return null;
+}
+
+async function transcribeGroq(key: string, audioBase64: string, mimeType: string): Promise<string | null> {
+  // Optional fallback only when GROQ_API_KEY secret exists.
+  const ext = mimeType.includes("mp4") || mimeType.includes("m4a") ? "m4a"
+    : mimeType.includes("ogg") ? "ogg"
+    : mimeType.includes("mpeg") || mimeType.includes("mp3") ? "mp3"
+    : mimeType.includes("wav") ? "wav"
+    : "webm";
+  const bytes = Uint8Array.from(atob(audioBase64), (c) => c.charCodeAt(0));
+  const form = new FormData();
+  form.append("file", new Blob([bytes], { type: mimeType }), `voice.${ext}`);
+  form.append("model", "whisper-large-v3-turbo");
+  form.append("language", "bn");
+  const res = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}` },
+    body: form,
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  const text = typeof data?.text === "string" ? data.text.trim() : "";
+  return text ? text.slice(0, 600) : null;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   const json = (body: unknown, status = 200) =>
@@ -184,6 +246,22 @@ Deno.serve(async (req) => {
     if (rateLimited(userId)) return json({ available: false, reason: "rate_limited" });
 
     const body = await req.json().catch(() => ({}));
+
+    // Voice transcription: recorded audio -> text. Audio and
+    // transcript are never logged or stored here.
+    if (body?.action === "transcribe") {
+      const audioBase64 = typeof body?.audioBase64 === "string" ? body.audioBase64 : "";
+      const mimeType = String(body?.mimeType || "").split(";")[0].trim().toLowerCase();
+      if (!audioBase64) return json({ available: false, reason: "empty" });
+      if (audioBase64.length > MAX_AUDIO_BASE64) return json({ available: false, reason: "too_large" });
+      if (!AUDIO_MIMES.has(mimeType)) return json({ available: false, reason: "bad_mime" });
+      let transcript: string | null = null;
+      if (geminiKey) transcript = await transcribeGemini(geminiKey, audioBase64, mimeType).catch(() => null);
+      if (!transcript && groqKey) transcript = await transcribeGroq(groqKey, audioBase64, mimeType).catch(() => null);
+      if (!transcript) return json({ available: false, reason: "transcribe_failed" });
+      return json({ available: true, transcript });
+    }
+
     const message = typeof body?.message === "string" ? body.message.slice(0, 600) : "";
     if (!message.trim()) return json({ available: false, reason: "empty" });
     const history: ChatTurn[] = Array.isArray(body?.history)

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, Send, X, Sparkles, Check, Ban, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
+import { Bot, Send, X, Sparkles, Check, Ban, Mic, Square, Loader2, Volume2, VolumeX } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import {
@@ -7,18 +7,25 @@ import {
   type SmcIntent, type ClarifyOption,
 } from '@/lib/smcAi/intent';
 import { describeWrites, executeRead, executeWrites, type AiContext } from '@/lib/smcAi/actions';
-import { VOICE_LANGS, describeVoiceError, nextVoiceLang } from '@/lib/smcAi/voice';
+import {
+  VOICE_LANGS, describeVoiceError, nextVoiceLang,
+  MAX_RECORD_MS, MAX_AUDIO_BYTES, pickRecordingMimeType, normalizeAudioMime,
+  chooseVoiceMode, bytesToBase64, formatRecordTime, describeRecordError,
+} from '@/lib/smcAi/voice';
 
 /**
- * SMC AI (smc-ai-v3) — free inbuilt assistant with voice.
+ * SMC AI (smc-ai-v4) — free inbuilt assistant with voice.
  * Deterministic Bangla/Banglish intent engine first (zero cost):
  * extra-meal servings, quantities, multi-command, ranges, follow-ups,
  * clarification chips. Ambiguous/free-form input goes to the smc-ai
  * edge function (Gemini free tier, key only in Supabase secrets) with
  * chat history + user context; its structured intents are re-validated
- * here. Every write needs an explicit confirm tap. Voice input via
- * Web Speech API (bn-BD), optional voice reply via speechSynthesis —
- * both browser built-in, completely free. Hidden when logged out.
+ * here. Every write needs an explicit confirm tap. Voice input:
+ * MediaRecorder recording transcribed by the smc-ai edge function
+ * (Gemini free tier) — works in Brave, where Web Speech API
+ * recognition fails with a 'network' error; SpeechRecognition is
+ * only a fallback. Optional voice reply via speechSynthesis.
+ * Hidden when logged out.
  */
 
 type Msg = { id: number; role: 'user' | 'ai'; text: string };
@@ -66,12 +73,19 @@ export default function SmcAiChat() {
   const [clarify, setClarify] = useState<{ question: string; options: ClarifyOption[] } | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [listening, setListening] = useState(false);
+  const [voiceState, setVoiceState] = useState<'idle' | 'recording' | 'transcribing'>('idle');
+  const [recordSecs, setRecordSecs] = useState(0);
   const [voiceHint, setVoiceHint] = useState('');
   const [voiceReply, setVoiceReply] = useState<boolean>(
     () => typeof localStorage !== 'undefined' && localStorage.getItem('smc-ai-voice-reply') === '1',
   );
   const scrollRef = useRef<HTMLDivElement>(null);
   const recRef = useRef<SpeechRec | null>(null);
+  const mediaRecRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const recordChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const recordAutoStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const userStoppedRef = useRef(false);
   const autoSendTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busyRef = useRef(false);
@@ -95,7 +109,11 @@ export default function SmcAiChat() {
 
   useEffect(() => () => {
     if (autoSendTimerRef.current) clearTimeout(autoSendTimerRef.current);
+    if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+    if (recordAutoStopRef.current) clearTimeout(recordAutoStopRef.current);
     try { recRef.current?.stop(); } catch { /* noop */ }
+    try { if (mediaRecRef.current?.state !== 'inactive') mediaRecRef.current?.stop(); } catch { /* noop */ }
+    mediaStreamRef.current?.getTracks().forEach(t => t.stop());
     if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
   }, []);
 
@@ -308,7 +326,133 @@ export default function SmcAiChat() {
     }
   };
 
+  const stopStreamTracks = () => {
+    mediaStreamRef.current?.getTracks().forEach(t => t.stop());
+    mediaStreamRef.current = null;
+    if (recordTimerRef.current) { clearInterval(recordTimerRef.current); recordTimerRef.current = null; }
+    if (recordAutoStopRef.current) { clearTimeout(recordAutoStopRef.current); recordAutoStopRef.current = null; }
+  };
+
+  const transcribeRecording = async (blob: Blob) => {
+    if (blob.size === 0) {
+      setVoiceState('idle');
+      push('ai', describeRecordError('empty'));
+      return;
+    }
+    if (blob.size > MAX_AUDIO_BYTES) {
+      setVoiceState('idle');
+      push('ai', describeRecordError('too-large'));
+      return;
+    }
+    setVoiceState('transcribing');
+    setVoiceHint('🎤 শুনেছি, বুঝছি… একটু অপেক্ষা করুন');
+    try {
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const { data, error } = await supabase.functions.invoke('smc-ai', {
+        body: {
+          action: 'transcribe',
+          audioBase64: bytesToBase64(bytes),
+          mimeType: normalizeAudioMime(blob.type),
+        },
+      });
+      const transcript = typeof data?.transcript === 'string' ? data.transcript.trim() : '';
+      if (error || !transcript) {
+        const reason = typeof data?.reason === 'string' ? data.reason : 'transcribe_failed';
+        console.warn('[smc-ai voice] transcribe failed:', reason);
+        setVoiceState('idle');
+        setVoiceHint('');
+        push('ai', describeRecordError(reason));
+        return;
+      }
+      setVoiceState('idle');
+      setInput(transcript);
+      setVoiceHint('🎤 শুনেছি! পাঠিয়ে দিচ্ছি… ভুল হলে লেখাটা ঠিক করে নিন।');
+      if (autoSendTimerRef.current) clearTimeout(autoSendTimerRef.current);
+      autoSendTimerRef.current = setTimeout(() => { void send(transcript); }, 900);
+    } catch (err) {
+      console.warn('[smc-ai voice] transcribe error:', err);
+      setVoiceState('idle');
+      setVoiceHint('');
+      push('ai', describeRecordError('transcribe_failed'));
+    }
+  };
+
+  const startRecording = async () => {
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+      });
+    } catch (err: any) {
+      console.warn('[smc-ai voice] getUserMedia failed:', err?.name);
+      push('ai', describeRecordError(err?.name || 'not-allowed'));
+      return;
+    }
+    mediaStreamRef.current = stream;
+    const mimeType = pickRecordingMimeType(
+      m => typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(m),
+    );
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream, {
+        ...(mimeType ? { mimeType } : {}),
+        audioBitsPerSecond: 64_000,
+      });
+    } catch (err) {
+      console.warn('[smc-ai voice] MediaRecorder failed:', err);
+      stopStreamTracks();
+      push('ai', describeRecordError('unsupported'));
+      return;
+    }
+    recordChunksRef.current = [];
+    recorder.ondataavailable = e => {
+      if (e.data && e.data.size > 0) recordChunksRef.current.push(e.data);
+    };
+    recorder.onerror = (e: any) => {
+      console.warn('[smc-ai voice] recorder error:', e?.error?.name || e);
+      stopStreamTracks();
+      setVoiceState('idle');
+      setVoiceHint('');
+      push('ai', describeRecordError(e?.error?.name));
+    };
+    recorder.onstop = () => {
+      const blob = new Blob(recordChunksRef.current, {
+        type: recorder.mimeType || mimeType || 'audio/webm',
+      });
+      recordChunksRef.current = [];
+      stopStreamTracks();
+      void transcribeRecording(blob);
+    };
+    mediaRecRef.current = recorder;
+    setRecordSecs(0);
+    setVoiceState('recording');
+    setVoiceHint('🔴 রেকর্ড হচ্ছে 0:00 — বাংলায় বলুন, শেষ হলে ■ stop চাপুন (সর্বোচ্চ ৩০ সেকেন্ড)');
+    const startedAt = Date.now();
+    recordTimerRef.current = setInterval(() => {
+      const secs = Math.floor((Date.now() - startedAt) / 1000);
+      setRecordSecs(secs);
+      setVoiceHint(`🔴 রেকর্ড হচ্ছে ${formatRecordTime(secs)} — বাংলায় বলুন, শেষ হলে ■ stop চাপুন`);
+    }, 500);
+    recordAutoStopRef.current = setTimeout(() => {
+      try { if (recorder.state !== 'inactive') recorder.stop(); } catch { /* noop */ }
+    }, MAX_RECORD_MS);
+    try {
+      recorder.start(250);
+    } catch (err) {
+      console.warn('[smc-ai voice] recorder start failed:', err);
+      stopStreamTracks();
+      setVoiceState('idle');
+      setVoiceHint('');
+      push('ai', describeRecordError('unsupported'));
+    }
+  };
+
   const toggleVoice = async () => {
+    if (voiceState === 'recording') {
+      try { mediaRecRef.current?.stop(); } catch { /* noop */ }
+      return;
+    }
+    if (voiceState === 'transcribing') return;
     if (listening) {
       userStoppedRef.current = true;
       try { recRef.current?.stop(); } catch { /* noop */ }
@@ -316,23 +460,23 @@ export default function SmcAiChat() {
       setVoiceHint('');
       return;
     }
-    if (!getRecognition()) {
-      push('ai', '🎤 দুঃখিত, এই browser-এ voice input সাপোর্ট করে না। Android-এ Chrome, iPhone-এ Safari-র নতুন version-এ কাজ করে; Facebook/Messenger-এর ভেতরের browser-এ হয় না। লিখে বললেও আমি সব বুঝব — যেমন "কালকে extra lunch চালু করে দাও"।');
+    // Recording is the primary path — it works in Brave, where Web
+    // Speech API recognition throws a 'network' error. Speech
+    // recognition only when MediaRecorder is unavailable.
+    const mode = chooseVoiceMode({
+      hasMediaRecorder: typeof MediaRecorder !== 'undefined',
+      hasGetUserMedia: !!navigator.mediaDevices?.getUserMedia,
+      hasSpeechRecognition: !!getRecognition(),
+    });
+    if (mode === 'record') {
+      await startRecording();
+      return;
+    }
+    if (mode === 'unsupported') {
+      push('ai', describeRecordError('unsupported'));
       return;
     }
     userStoppedRef.current = false;
-    // Mic permission preflight: triggers the browser prompt reliably and
-    // distinguishes "permission denied" from recognition failures.
-    try {
-      if (navigator.mediaDevices?.getUserMedia) {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        stream.getTracks().forEach(t => t.stop());
-      }
-    } catch (err: any) {
-      console.warn('[smc-ai voice] getUserMedia failed:', err?.name);
-      push('ai', describeVoiceError('not-allowed', false).message);
-      return;
-    }
     setVoiceHint('🎤 শুনছি… বাংলায় বলুন, যেমন "কালকে extra lunch চালু করে দাও"');
     startRecognition(VOICE_LANGS[0]);
   };
@@ -353,7 +497,7 @@ export default function SmcAiChat() {
         type="button"
         onClick={() => setOpen(v => !v)}
         aria-label="SMC AI সহকারী খুলুন"
-        data-smc-ai="smc-ai-v3"
+        data-smc-ai="smc-ai-v4"
         className="smc-ai-fab fixed bottom-24 right-4 z-[65] flex h-14 w-14 items-center justify-center rounded-full text-white shadow-[0_12px_32px_-8px_rgba(37,99,235,0.7)] md:bottom-6"
       >
         {open ? <X className="h-6 w-6" /> : <Bot className="h-7 w-7" />}
@@ -502,18 +646,33 @@ export default function SmcAiChat() {
             <button
               type="button"
               onClick={toggleVoice}
-              aria-label={listening ? 'শোনা বন্ধ করুন' : 'ভয়েসে বলুন'}
-              title="ভয়েসে বলুন"
+              aria-label={
+                voiceState === 'recording' ? 'রেকর্ড বন্ধ করুন'
+                : voiceState === 'transcribing' ? 'কথা বুঝছি'
+                : listening ? 'শোনা বন্ধ করুন' : 'ভয়েসে বলুন'
+              }
+              title={voiceState === 'recording' ? 'Stop' : 'ভয়েসে বলুন'}
               className={`relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white transition active:scale-95 ${
-                listening ? 'smc-ai-mic-listening bg-rose-500' : 'bg-gradient-to-br from-sky-500 to-violet-600'
+                voiceState === 'recording' || listening
+                  ? 'smc-ai-mic-listening bg-rose-500'
+                  : 'bg-gradient-to-br from-sky-500 to-violet-600'
               }`}
             >
-              {listening ? <MicOff className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+              {voiceState === 'transcribing'
+                ? <Loader2 className="h-5 w-5 animate-spin" />
+                : voiceState === 'recording'
+                  ? <Square className="h-5 w-5 fill-current" />
+                  : <Mic className="h-5 w-5" />}
             </button>
             <input
               value={input}
               onChange={e => { if (autoSendTimerRef.current) clearTimeout(autoSendTimerRef.current); setInput(e.target.value); }}
-              placeholder={listening ? 'শুনছি…' : 'লিখুন… যেমন: kalke extra lunch chalu koro'}
+              placeholder={
+                voiceState === 'recording' ? `রেকর্ড হচ্ছে ${formatRecordTime(recordSecs)}…`
+                : voiceState === 'transcribing' ? 'কথা বুঝছি…'
+                : listening ? 'শুনছি…'
+                : 'লিখুন… যেমন: kalke extra lunch chalu koro'
+              }
               aria-label="SMC AI-কে বার্তা লিখুন"
               className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-hairline bg-sunken px-3.5 font-bengali text-sm text-ink outline-none placeholder:text-ink-muted focus:border-sky-400"
             />
