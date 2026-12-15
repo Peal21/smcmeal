@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Eye, LogIn, UtensilsCrossed, ShieldCheck, Sparkles, Send, Lock } from "lucide-react";
@@ -6,19 +6,50 @@ import CampusBackdrop from "@/components/meal/CampusBackdrop";
 import {
   VIEW_ONLY_TOAST,
   VIEW_ONLY_BANNER,
+  VIEW_ONLY_BANNER_DEMO,
   DEMO_MEMBERS,
   DEMO_STATS,
   DEMO_EXTRA_ITEMS,
   guestAiReply,
+  sanitizeViewPayload,
+  isViewPayload,
+  type ViewPayload,
 } from "@/lib/viewAs";
+import { supabase } from "@/integrations/supabase/client";
 
-// Guest "View as" preview: whole interface, demo data, zero write paths.
+// Guest "View as" preview: whole interface, REAL live data (alex's choice,
+// sanitized by view-as-data edge function), demo fallback, zero write paths.
 export default function ViewAs() {
   const [tab, setTab] = useState<"student" | "admin" | "ai">("student");
   const [chat, setChat] = useState<{ role: "user" | "ai"; text: string }[]>([
     { role: "ai", text: "আসসালামু আলাইকুম! আমি SMC AI (demo)। পড়ার রুটিন বা topic নিয়ে জিজ্ঞেস করে দেখো — মিল change করতে login লাগবে।" },
   ]);
   const [input, setInput] = useState("");
+  const [live, setLive] = useState<ViewPayload | null>(null);
+  const [liveState, setLiveState] = useState<"loading" | "live" | "demo">("loading");
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke("view-as-data", { method: "GET" });
+        const clean = sanitizeViewPayload(data);
+        if (!cancelled && !error && isViewPayload(clean)) {
+          setLive(clean);
+          setLiveState("live");
+          return;
+        }
+      } catch { /* fall through to demo */ }
+      if (!cancelled) setLiveState("demo");
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const isLive = liveState === "live" && live !== null;
+  const stats = isLive ? live!.stats : DEMO_STATS;
+  const members = isLive
+    ? live!.members
+    : DEMO_MEMBERS.map((m) => ({ ...m, extraItems: m.extra ? [m.extra] : [], monthMeals: 0, due: 0 }));
 
   const blocked = () => toast.info(VIEW_ONLY_TOAST);
 
@@ -55,7 +86,7 @@ export default function ViewAs() {
         <div className="sticky top-0 z-20 -mx-3 px-3 pt-3 sm:-mx-6 sm:px-6">
           <div className="flex items-center gap-2 rounded-full bg-gradient-to-r from-sky-600 via-blue-600 to-fuchsia-600 px-4 py-2.5 text-white shadow-lg">
             <Eye className="h-4 w-4 shrink-0" />
-            <p className="flex-1 text-xs font-semibold sm:text-sm">{VIEW_ONLY_BANNER}</p>
+            <p className="flex-1 text-xs font-semibold sm:text-sm">{isLive ? VIEW_ONLY_BANNER : VIEW_ONLY_BANNER_DEMO}</p>
             <Link
               to="/auth"
               className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white/20 px-3 py-1 text-xs font-bold backdrop-blur transition hover:bg-white/30"
@@ -68,7 +99,11 @@ export default function ViewAs() {
         <header className="py-6 text-center">
           <h1 className="animate-fade-up text-2xl font-bold sm:text-3xl">SMC Meal — শুধু দেখুন 👀</h1>
           <p className="mt-1 text-sm text-ink-secondary">
-            Login ছাড়াই পুরো website ঘুরে দেখো। সব data demo — আসল সদস্যদের তথ্য এখানে নেই।
+            {liveState === "loading"
+              ? "Login ছাড়াই পুরো website ঘুরে দেখো — live data লোড হচ্ছে…"
+              : isLive
+                ? `Login ছাড়াই পুরো website ঘুরে দেখো — এটা আসল live data (${live!.date})।`
+                : "Login ছাড়াই পুরো website ঘুরে দেখো। Live data পাওয়া যায়নি, তাই demo data দেখাচ্ছে।"}
           </p>
         </header>
 
@@ -103,12 +138,18 @@ export default function ViewAs() {
               {toggleCard("ডিনার", true, "🌙")}
             </div>
             <div className="glass-card rounded-2xl border border-hairline p-4">
-              <p className="text-sm text-ink-secondary">আমার বকেয়া (demo)</p>
-              <p className="text-2xl font-bold">{DEMO_STATS.due}</p>
-              <p className="mt-1 text-xs text-ink-muted">আজকের সারসংক্ষেপ: লাঞ্চ চালু, ডিনার চালু, extra — গরু</p>
+              <p className="text-sm text-ink-secondary">{isLive ? "আজকের live সারসংক্ষেপ" : "আমার বকেয়া (demo)"}</p>
+              <p className="text-2xl font-bold">
+                {isLive ? `লাঞ্চ ${stats.lunchOn} • ডিনার ${stats.dinnerOn}` : DEMO_STATS.due}
+              </p>
+              <p className="mt-1 text-xs text-ink-muted">
+                {isLive
+                  ? `সদস্য ${stats.members} জন • আপডেট দেয়নি ${stats.notUpdated} জন${live!.extraCounts.length ? ` • extra: ${live!.extraCounts.map((e) => `${e.label} ×${e.count}`).join(", ")}` : ""}`
+                  : "আজকের সারসংক্ষেপ: লাঞ্চ চালু, ডিনার চালু, extra — গরু"}
+              </p>
             </div>
             <div className="glass-card rounded-2xl border border-hairline p-4">
-              <h2 className="mb-1 font-bold">🍖 মূল আইটেম বাছুন <span className="text-xs font-normal text-ink-muted">(extra item — demo)</span></h2>
+              <h2 className="mb-1 font-bold">🍖 মূল আইটেম বাছুন <span className="text-xs font-normal text-ink-muted">{isLive ? "(extra item — live)" : "(extra item — demo)"}</span></h2>
               <p className="mb-3 text-xs text-ink-muted">গরু/খাসি বাছা compulsory — না বাছলে গরু</p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {DEMO_EXTRA_ITEMS.map((item) => (
@@ -133,10 +174,10 @@ export default function ViewAs() {
           <section className="animate-fade-up space-y-4">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {[
-                ["লাঞ্চ চালু", DEMO_STATS.lunchOn],
-                ["ডিনার চালু", DEMO_STATS.dinnerOn],
-                ["এই মাসে মিল", DEMO_STATS.monthMeals],
-                ["সদস্য (demo)", DEMO_STATS.members],
+                ["লাঞ্চ চালু", stats.lunchOn],
+                ["ডিনার চালু", stats.dinnerOn],
+                ["এই মাসে মিল", stats.monthMeals],
+                [isLive ? "সদস্য (live)" : "সদস্য (demo)", stats.members],
               ].map(([label, value]) => (
                 <div key={label} className="glass-card rounded-2xl border border-hairline p-4 text-center">
                   <p className="bg-gradient-to-r from-sky-600 to-fuchsia-600 bg-clip-text text-2xl font-extrabold text-transparent">{value}</p>
@@ -145,14 +186,15 @@ export default function ViewAs() {
               ))}
             </div>
             <div className="glass-card overflow-hidden rounded-2xl border border-hairline">
-              <h2 className="border-b border-hairline px-4 py-3 font-bold">সদস্য তালিকা <span className="text-xs font-normal text-ink-muted">(demo data)</span></h2>
+              <h2 className="border-b border-hairline px-4 py-3 font-bold">সদস্য তালিকা <span className="text-xs font-normal text-ink-muted">{isLive ? "(live data)" : "(demo data)"}</span></h2>
               <ul className="divide-y divide-hairline">
-                {DEMO_MEMBERS.map((m) => (
+                {members.map((m) => (
                   <li key={m.roll} className="flex items-center gap-3 px-4 py-3">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-semibold">{m.name} <span className="text-ink-muted">• রোল {m.roll}</span></p>
                       <p className="text-xs text-ink-muted">
                         {m.updated ? `লাঞ্চ ${m.lunch ? "চালু" : "বন্ধ"} • ডিনার ${m.dinner ? "চালু" : "বন্ধ"}${m.extra ? ` • extra: ${m.extra}` : ""}` : "🔴 আপডেট দেয়নি"}
+                        {isLive ? ` • এই মাসে ${m.monthMeals} মিল • বকেয়া ৳${m.due}` : ""}
                       </p>
                     </div>
                     <button
@@ -217,7 +259,7 @@ export default function ViewAs() {
           <Link to="/auth" className="btn-gradient inline-flex items-center gap-2 rounded-full px-6 py-3 font-bold text-white shadow-lg transition hover:scale-105">
             <LogIn className="h-4 w-4" /> নিজের মিল manage করতে Login করুন
           </Link>
-          <p className="mt-3 text-xs text-ink-muted">View as mode-এ কোনো কিছু change হয় না — সব demo data।</p>
+          <p className="mt-3 text-xs text-ink-muted">{isLive ? "View as mode-এ কোনো কিছু change হয় না — শুধু live data দেখা যায়।" : "View as mode-এ কোনো কিছু change হয় না — demo data দেখাচ্ছে।"}</p>
         </footer>
       </div>
     </div>

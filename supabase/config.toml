@@ -30,3 +30,6 @@ verify_jwt = false
 
 [functions.smc-ai]
 verify_jwt = false
+
+[functions.view-as-data]
+verify_jwt = false
