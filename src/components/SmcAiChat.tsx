@@ -16,7 +16,9 @@ import {
 } from '@/lib/smcAi/voice';
 
 /**
- * SMC AI (smc-ai-v5) — free inbuilt general assistant with voice.
+ * SMC AI (smc-ai-v6) — free inbuilt general assistant with voice.
+ * v6: extra items tied to meal ON (extra implies meal on, conflict
+ * explained), compulsory গরু default, custom extra items.
  * v5: general smart-assistant mode — study help, routine making,
  * writing, math, general questions (LLM), markdown/table replies
  * with copy button; meal commands unchanged.
@@ -78,6 +80,7 @@ export default function SmcAiChat() {
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Pending>(null);
   const [clarify, setClarify] = useState<{ question: string; options: ClarifyOption[] } | null>(null);
+  const [customExtra, setCustomExtra] = useState('');
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [listening, setListening] = useState(false);
   const [voiceState, setVoiceState] = useState<'idle' | 'recording' | 'transcribing'>('idle');
@@ -151,11 +154,25 @@ export default function SmcAiChat() {
     const reads = intents.filter(i => !WRITE_KINDS.includes(i.kind) && i.kind !== 'clarify' && i.kind !== 'unknown');
 
     if (writes.length) {
-      lastWriteRef.current = writes[writes.length - 1];
-      const description = await describeWrites(ctx, writes);
+      // Extra needs the meal ON: meal OFF + extra for same meal/date
+      // is a conflict — offer combined confirm (meal ON + extra).
+      const extraMeals = new Set(
+        writes.filter(w => w.kind === 'extra_add' || w.kind === 'extra_meal_add')
+          .map(w => (w as { meal: string }).meal),
+      );
+      const conflicts = writes.filter(w =>
+        w.kind === 'meal_toggle' && !w.on &&
+        (w.meal === 'both' ? extraMeals.size > 0 : extraMeals.has(w.meal)));
+      const effectiveWrites = conflicts.length
+        ? writes.filter(w => !conflicts.includes(w))
+        : writes;
+      lastWriteRef.current = effectiveWrites[effectiveWrites.length - 1];
+      const description = await describeWrites(ctx, effectiveWrites);
       if (description) {
-        setPending({ intents: writes, description });
-        push('ai', `নিশ্চিত করুন 👇\n${description}`);
+        setPending({ intents: effectiveWrites, description });
+        push('ai', conflicts.length
+          ? `⚠️ Extra item শুধু চালু মিলের সাথেই হয় — মিল বন্ধ রেখে extra দেওয়া যাবে না। তাই মিল চালু + extra একসাথে করছি, নিশ্চিত করুন 👇\n${description}`
+          : `নিশ্চিত করুন 👇\n${description}`);
       }
     }
     for (const read of reads) {
@@ -516,7 +533,7 @@ export default function SmcAiChat() {
         type="button"
         onClick={() => setOpen(v => !v)}
         aria-label="SMC AI সহকারী খুলুন"
-        data-smc-ai="smc-ai-v5"
+        data-smc-ai="smc-ai-v6"
         className="smc-ai-fab fixed bottom-24 right-4 z-[65] flex h-14 w-14 items-center justify-center rounded-full text-white shadow-[0_12px_32px_-8px_rgba(37,99,235,0.7)] md:bottom-6"
       >
         {open ? <X className="h-6 w-6" /> : <Bot className="h-7 w-7" />}
@@ -610,6 +627,26 @@ export default function SmcAiChat() {
                       {o.primary ? `🍖 ${o.label}` : o.label}
                     </button>
                   ))}
+                </div>
+                <div className="flex items-center gap-1.5 pt-1">
+                  <input
+                    value={customExtra}
+                    onChange={e => setCustomExtra(e.target.value.slice(0, 40))}
+                    placeholder="তুমি কি চাও extra item-এ? নিজের item লিখুন"
+                    className="min-h-[40px] flex-1 rounded-full border border-hairline bg-sunken px-3.5 font-bengali text-sm text-ink"
+                  />
+                  <button
+                    type="button"
+                    disabled={!customExtra.trim()}
+                    onClick={() => {
+                      const text = customExtra.trim();
+                      setCustomExtra('');
+                      void send(`extra lunch-এ ${text} দাও`);
+                    }}
+                    className="min-h-[40px] rounded-full bg-sky-500/20 px-3.5 font-bengali text-sm font-bold text-sky-700 transition active:scale-95 disabled:opacity-40 dark:text-sky-200"
+                  >
+                    Custom দাও
+                  </button>
                 </div>
                 {clarify.options.some(o => o.primary === false) && (
                   <div className="flex flex-wrap items-center gap-1.5">

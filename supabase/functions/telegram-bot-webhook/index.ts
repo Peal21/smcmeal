@@ -33,7 +33,7 @@ function formatExtraDisplay(extraStr: string | null | undefined): string {
   if (!extraStr) return "";
   return extraStr
     .split(",")
-    .map((v: string) => EXTRA_LABEL_MAP[v.trim()] || v.trim())
+    .map((v: string) => v.trim().startsWith("custom:") ? v.trim().slice(7) : (EXTRA_LABEL_MAP[v.trim()] || v.trim()))
     .join(", ");
 }
 
@@ -686,6 +686,8 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
   const extraMap = new Map<string, { extraLunch: number; extraDinner: number }>();
   const extraOptionMap = new Map<string, string[]>();
   extraMealsData.forEach((em: any) => {
+    const _meal = tomorrowMap.get(em.user_id);
+    if (_meal && !_meal[em.meal_type]) return; // extra only under ON meal
     const cur = extraMap.get(em.user_id) || { extraLunch: 0, extraDinner: 0 };
     if (em.meal_type === "lunch") cur.extraLunch += em.quantity;
     else cur.extraDinner += em.quantity;
@@ -739,8 +741,8 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
 
     if (meal) {
       updatedCount++;
-      const extraL = extra?.extraLunch || 0;
-      const extraD = extra?.extraDinner || 0;
+      const extraL = meal.lunch ? (extra?.extraLunch || 0) : 0;
+      const extraD = meal.dinner ? (extra?.extraDinner || 0) : 0;
       const lunchCount = (meal.lunch ? 1 : 0) + extraL;
       const dinnerCount = (meal.dinner ? 1 : 0) + extraD;
       totalLunch += lunchCount;
@@ -749,17 +751,15 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
       totalExtraDinner += extraD;
 
       const rawExtraKeys = [
-        ...(meal.lunch_extra_option || "").split(",").map((v: string) => v.trim()).filter(Boolean),
-        ...(meal.dinner_extra_option || "").split(",").map((v: string) => v.trim()).filter(Boolean),
+        ...(meal.lunch ? meal.lunch_extra_option || "" : "").split(",").map((v: string) => v.trim()).filter(Boolean),
+        ...(meal.dinner ? meal.dinner_extra_option || "" : "").split(",").map((v: string) => v.trim()).filter(Boolean),
       ];
       const extraMealKeys = extraOptionMap.get(p.user_id) || [];
       const allRawKeys = [...rawExtraKeys, ...extraMealKeys];
       const displayKeys = isFeastDay ? allRawKeys : allRawKeys.filter((k: string) => k !== "chicken");
 
       displayKeys.forEach((key: string) => {
-        if (extraCounts[key] !== undefined) {
-          extraCounts[key] += 1;
-        }
+        extraCounts[key] = (extraCounts[key] || 0) + 1;
       });
 
       const keyCounts = new Map<string, number>();
@@ -769,7 +769,7 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
 
       const specialLabels = userSpecialMap.get(p.user_id) || [];
       const shortLabels = Array.from(keyCounts.entries()).map(([key, count]) => {
-        const label = EXTRA_SHORT_LABEL[key] || EXTRA_LABEL_MAP[key] || key;
+        const label = key.startsWith('custom:') ? escapeHtml(key.slice(7)) : (EXTRA_SHORT_LABEL[key] || EXTRA_LABEL_MAP[key] || key);
         return count > 1 ? `${count}×${label}` : label;
       });
       const allExtraLabels = [...shortLabels, ...specialLabels.map(escapeHtml)];
@@ -869,6 +869,8 @@ async function buildAllBatchSummary(supabase: any, tomorrowStr: string, bannerUp
     }
   });
 
+  Object.keys(extraCounts).filter((k) => !EXTRA_SUMMARY_ORDER.includes(k) && extraCounts[k] > 0)
+    .forEach((k) => extraItems.push(`${escapeHtml(k.startsWith("custom:") ? k.slice(7) : k)}: ${extraCounts[k]} জন`));
   if (extraItems.length > 0) {
     blocks.push({ text: `🍳 <b>অতিরিক্ত অপশন</b>\n${tgBox(extraItems)}` });
   }
@@ -1337,10 +1339,10 @@ Deno.serve(async (req) => {
         `☀️ লাঞ্চ: ${lunchStatus}`,
         `🌙 ডিনার: ${dinnerStatus}`,
       ];
-      if (meal?.lunch_extra_option) {
+      if (meal?.lunch && meal?.lunch_extra_option) {
         statusBoxLines.push(`🍲 লাঞ্চ এক্সট্রা: ${escapeHtml(formatExtraDisplay(meal.lunch_extra_option))}`);
       }
-      if (meal?.dinner_extra_option) {
+      if (meal?.dinner && meal?.dinner_extra_option) {
         statusBoxLines.push(`🍲 ডিনার এক্সট্রা: ${escapeHtml(formatExtraDisplay(meal.dinner_extra_option))}`);
       }
       if (!meal?.lunch_extra_option && !meal?.dinner_extra_option) {

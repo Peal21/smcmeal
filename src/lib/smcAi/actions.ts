@@ -4,6 +4,7 @@ import { fetchResolvedMealMonth, getMealMonthDateRange } from '@/lib/mealMonth';
 import { getExtraMealEquivalent } from '@/lib/feastDay';
 import { sendTelegramMealNotification, escapeHtml } from '@/lib/notify';
 import { EXTRA_ITEMS, EXCLUSION_GROUPS, type SmcIntent } from './intent';
+import { extraItemLabel, isMealOn, DEFAULT_EXTRA_ITEM, fillDefaultExtraItems } from '@/lib/extraItems';
 
 /**
  * SMC AI actions — all reads/writes go through the logged-in user's
@@ -54,7 +55,7 @@ export function isEditable(dateStr: string, cutoff: { hour: number; minute: numb
 
 const mealLabel = (m: string) => (m === 'lunch' ? 'লাঞ্চ' : m === 'dinner' ? 'ডিনার' : 'লাঞ্চ + ডিনার');
 
-const itemLabels = (items: string[]) => items.map(v => EXTRA_ITEMS[v]?.label || v).join(', ');
+const itemLabels = (items: string[]) => items.map(v => extraItemLabel(v)).join(', ');
 
 export function describeWrite(intent: SmcIntent): string | null {
   if (intent.kind === 'meal_toggle') {
@@ -66,11 +67,11 @@ export function describeWrite(intent: SmcIntent): string | null {
   }
   if (intent.kind === 'extra_add' || intent.kind === 'extra_remove') {
     const dateStr = resolveDate(intent);
-    return `${prettyDate(dateStr)} তারিখের ${mealLabel(intent.meal)} extra: ${EXTRA_ITEMS[intent.item]?.label || intent.item} ${intent.kind === 'extra_add' ? 'যোগ ➕' : 'বাদ ➖'}`;
+    return `${prettyDate(dateStr)} তারিখের ${mealLabel(intent.meal)} extra: ${extraItemLabel(intent.item)} ${intent.kind === 'extra_add' ? 'যোগ ➕' : 'বাদ ➖'}${intent.kind === 'extra_add' ? ` — extra নিতে ${mealLabel(intent.meal)} চালু থাকতে হবে` : ''}`;
   }
   if (intent.kind === 'extra_meal_add') {
     const dateStr = resolveDate(intent);
-    return `${prettyDate(dateStr)} তারিখে Extra ${mealLabel(intent.meal)} চালু 🍽️ — ${intent.quantity}টা serving (${itemLabels(intent.items)})`;
+    return `${prettyDate(dateStr)} তারিখে Extra ${mealLabel(intent.meal)} চালু 🍽️ — ${intent.quantity}টা serving (${itemLabels(intent.items)})${intent.items.every(i => i === DEFAULT_EXTRA_ITEM) ? ' (না বাছলে গরু — default)' : ''} — extra নিতে ${mealLabel(intent.meal)}ও চালু করা হবে`;
   }
   if (intent.kind === 'extra_meal_remove') {
     const dateStr = resolveDate(intent);
@@ -100,6 +101,13 @@ export async function describeWrites(ctx: AiContext, intents: SmcIntent[]): Prom
       d += servings || regular.length
         ? `\nএখন আছে: ${servings}টা serving${items.length ? ` (${itemLabels(items)})` : ''}${regular.length ? ` · extra item: ${itemLabels(regular)}` : ''}`
         : '\nএখন কোনো extra নেই — বন্ধ করার কিছু নেই।';
+    }
+    if (intent.kind === 'extra_add' || intent.kind === 'extra_meal_add') {
+      const dateStr = resolveDate(intent);
+      const row = await getOrCreateRow(ctx.userId, dateStr);
+      if (row && !isMealOn(row, intent.meal)) {
+        d += `\n⚠️ ${mealLabel(intent.meal)} বন্ধ আছে — extra item নিতে ${mealLabel(intent.meal)}ও চালু করা হবে (extra শুধু চালু মিলের সাথেই হয়)।`;
+      }
     }
     parts.push(d);
   }
@@ -170,12 +178,15 @@ export async function executeWrite(ctx: AiContext, intent: SmcIntent): Promise<s
       current = current.filter(v => v !== intent.item);
     }
     const stored = current.length ? current.join(',') : null;
+    const mealOnPayload = intent.kind === 'extra_add'
+      ? { [intent.meal]: true, [`${intent.meal}_off_today_only`]: false }
+      : {};
     const { error } = row
-      ? await supabase.from('daily_meals').update({ [field]: stored }).eq('id', row.id)
-      : await supabase.from('daily_meals').insert({ user_id: ctx.userId, meal_date: dateStr, [field]: stored });
+      ? await supabase.from('daily_meals').update({ [field]: stored, ...mealOnPayload }).eq('id', row.id)
+      : await supabase.from('daily_meals').insert({ user_id: ctx.userId, meal_date: dateStr, lunch: true, dinner: true, [field]: stored, ...mealOnPayload });
     if (error) return `❌ আপডেট ব্যর্থ: ${error.message}`;
 
-    const labels = current.map(v => EXTRA_ITEMS[v]?.label || v).join(', ');
+    const labels = current.map(v => extraItemLabel(v)).join(', ');
     void sendTelegramMealNotification({
       userId: ctx.userId,
       roll: ctx.roll,
@@ -200,10 +211,18 @@ export async function executeWrite(ctx: AiContext, intent: SmcIntent): Promise<s
     });
 
     if (intent.kind === 'extra_meal_add') {
+      const daily = await getOrCreateRow(ctx.userId, dateStr);
+      if (!daily) {
+        await supabase.from('daily_meals').insert({ user_id: ctx.userId, meal_date: dateStr, lunch: true, dinner: true });
+      } else if (!isMealOn(daily, intent.meal)) {
+        await supabase.from('daily_meals').update({
+          [intent.meal]: true, [`${intent.meal}_off_today_only`]: false,
+        }).eq('id', daily.id);
+      }
       const curQty = existing ? Number(existing.quantity) || 0 : 0;
       const curItems = existing ? String(existing.extra_option || '').split(',').map((x: string) => x.trim()).filter(Boolean) : [];
       const newQty = Math.min(10, curQty + intent.quantity);
-      const added = intent.items.slice(0, Math.max(0, newQty - curQty));
+      const added = fillDefaultExtraItems(intent.items, Math.max(0, newQty - curQty));
       const newItems = [...curItems, ...added];
       const payload = {
         quantity: newQty,
@@ -272,7 +291,7 @@ export async function executeWrites(ctx: AiContext, intents: SmcIntent[]): Promi
 const onOff = (v: unknown) => (v ? 'চালু ✅' : 'বন্ধ ❌');
 const extraLabels = (raw: unknown) =>
   String(raw || '').split(',').map(s => s.trim()).filter(Boolean)
-    .map(v => EXTRA_ITEMS[v]?.label || v).join(', ') || 'নেই';
+    .map(v => extraItemLabel(v)).join(', ') || 'নেই';
 
 export async function executeRead(ctx: AiContext, intent: SmcIntent): Promise<string> {
   switch (intent.kind) {
@@ -314,6 +333,7 @@ export async function executeRead(ctx: AiContext, intent: SmcIntent): Promise<st
           .eq('user_id', ctx.userId).eq('meal_date', dateStr),
       ]);
       const servingText = (type: string) => {
+        if (row && !isMealOn(row, type)) return '';
         const rows = (servings || []).filter((r: any) => r.meal_type === type);
         const qty = rows.reduce((a: number, r: any) => a + (Number(r.quantity) || 0), 0);
         if (!qty) return '';
@@ -323,8 +343,8 @@ export async function executeRead(ctx: AiContext, intent: SmcIntent): Promise<st
       if (!row && !(servings || []).length) return `📅 ${prettyDate(dateStr)}: এখনো কোনো আপডেট দেননি (ডিফল্ট অনুযায়ী মিল চালু ধরা হয়)।`;
       return [
         `📅 ${prettyDate(dateStr)} — আপনার মিল:`,
-        `☀️ লাঞ্চ: ${onOff(row?.lunch)}${row?.lunch_off_today_only ? ' (শুধু ওই দিন)' : ''} · Extra: ${extraLabels(row?.lunch_extra_option)}${servingText('lunch')}`,
-        `🌙 ডিনার: ${onOff(row?.dinner)}${row?.dinner_off_today_only ? ' (শুধু ওই দিন)' : ''} · Extra: ${extraLabels(row?.dinner_extra_option)}${servingText('dinner')}`,
+        `☀️ লাঞ্চ: ${onOff(row?.lunch)}${row?.lunch_off_today_only ? ' (শুধু ওই দিন)' : ''} · Extra: ${row && !row.lunch ? 'নেই (মিল বন্ধ)' : extraLabels(row?.lunch_extra_option)}${servingText('lunch')}`,
+        `🌙 ডিনার: ${onOff(row?.dinner)}${row?.dinner_off_today_only ? ' (শুধু ওই দিন)' : ''} · Extra: ${row && !row.dinner ? 'নেই (মিল বন্ধ)' : extraLabels(row?.dinner_extra_option)}${servingText('dinner')}`,
       ].join('\n');
     }
     case 'due': {
@@ -332,11 +352,14 @@ export async function executeRead(ctx: AiContext, intent: SmcIntent): Promise<st
       const { data: mealMonth } = await fetchResolvedMealMonth(now);
       const { start, end } = getMealMonthDateRange(mealMonth, now);
       const [mealsRes, extraRes] = await Promise.all([
-        supabase.from('daily_meals').select('lunch, dinner').eq('user_id', ctx.userId).gte('meal_date', start).lte('meal_date', end),
-        supabase.from('extra_meals').select('quantity, meal_count_equivalent').eq('user_id', ctx.userId).gte('meal_date', start).lte('meal_date', end),
+        supabase.from('daily_meals').select('meal_date, lunch, dinner').eq('user_id', ctx.userId).gte('meal_date', start).lte('meal_date', end),
+        supabase.from('extra_meals').select('meal_date, meal_type, quantity, meal_count_equivalent').eq('user_id', ctx.userId).gte('meal_date', start).lte('meal_date', end),
       ]);
+      const mealByDate = new Map((mealsRes.data || []).map(m => [m.meal_date, m]));
       let totalMeals = (mealsRes.data || []).reduce((a, m) => a + (m.lunch ? 1 : 0) + (m.dinner ? 1 : 0), 0)
-        + (extraRes.data || []).reduce((a, e) => a + (Number(e.quantity) || 0) * getExtraMealEquivalent(e), 0);
+        + (extraRes.data || [])
+          .filter(e => isMealOn(mealByDate.get(e.meal_date), e.meal_type))
+          .reduce((a, e) => a + (Number(e.quantity) || 0) * getExtraMealEquivalent(e), 0);
       let paid = 0;
       let carry = 0;
       if (mealMonth) {
@@ -370,7 +393,7 @@ export async function executeRead(ctx: AiContext, intent: SmcIntent): Promise<st
       const [mealsRes, profilesRes, extrasRes] = await Promise.all([
         supabase.from('daily_meals').select('user_id, lunch, dinner, lunch_extra_option, dinner_extra_option').eq('meal_date', dateStr),
         supabase.from('profiles').select('user_id, full_name, roll_number, is_active').eq('is_active', true),
-        supabase.from('extra_meals').select('meal_type, quantity, extra_option').eq('meal_date', dateStr),
+        supabase.from('extra_meals').select('user_id, meal_type, quantity, extra_option').eq('meal_date', dateStr),
       ]);
       const meals = mealsRes.data || [];
       const profiles = profilesRes.data || [];
@@ -392,19 +415,22 @@ export async function executeRead(ctx: AiContext, intent: SmcIntent): Promise<st
         return `🔴 আগামীকালের আপডেট দেননি ${missing.length} জন:\n${list}${missing.length > 30 ? `\n…আরও ${missing.length - 30} জন` : ''}`;
       }
       const tally = new Map<string, number>();
+      const mealByUser = new Map(meals.map(m => [m.user_id, m]));
       for (const m of meals) {
-        for (const raw of [m.lunch_extra_option, m.dinner_extra_option]) {
+        const raws = [m.lunch ? m.lunch_extra_option : null, m.dinner ? m.dinner_extra_option : null];
+        for (const raw of raws) {
           String(raw || '').split(',').map(s => s.trim()).filter(Boolean)
             .forEach(v => tally.set(v, (tally.get(v) || 0) + 1));
         }
       }
       for (const e of extrasRes.data || []) {
+        if (!isMealOn(mealByUser.get(e.user_id), e.meal_type)) continue;
         String(e.extra_option || '').split(',').map(s => s.trim()).filter(Boolean)
           .forEach(v => tally.set(v, (tally.get(v) || 0) + 1));
       }
       if (!tally.size) return `🍳 আগামীকাল (${prettyDate(dateStr)}) কোনো extra item নেই।`;
       const lines = [...tally.entries()].sort((a, b) => b[1] - a[1])
-        .map(([k, n]) => `• ${EXTRA_ITEMS[k]?.label || k}: ${n}টা`).join('\n');
+        .map(([k, n]) => `• ${extraItemLabel(k)}: ${n}টা`).join('\n');
       return `🍳 আগামীকাল (${prettyDate(dateStr)})-এর extra item:\n${lines}`;
     }
     case 'member_lookup': {
@@ -420,7 +446,7 @@ export async function executeRead(ctx: AiContext, intent: SmcIntent): Promise<st
       for (const p of found) {
         const row = await getOrCreateRow(p.user_id, dateStr);
         out.push(row
-          ? `👤 ${p.full_name} (রোল ${p.roll_number || '-'}) — আগামীকাল: লাঞ্চ ${onOff(row.lunch)}, ডিনার ${onOff(row.dinner)} · Extra: ${extraLabels(row.lunch_extra_option)} / ${extraLabels(row.dinner_extra_option)}`
+          ? `👤 ${p.full_name} (রোল ${p.roll_number || '-'}) — আগামীকাল: লাঞ্চ ${onOff(row.lunch)}, ডিনার ${onOff(row.dinner)} · Extra: ${row.lunch ? extraLabels(row.lunch_extra_option) : 'নেই'} / ${row.dinner ? extraLabels(row.dinner_extra_option) : 'নেই'}`
           : `👤 ${p.full_name} (রোল ${p.roll_number || '-'}) — আগামীকালের আপডেট দেননি।`);
       }
       return out.join('\n');

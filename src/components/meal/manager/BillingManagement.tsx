@@ -16,6 +16,7 @@ import { format, getDay } from 'date-fns';
 import { getMealMonthDateRange, getMonthAccess } from '@/lib/mealMonth';
 import { sortByRoll } from '@/lib/sortMembers';
 import { getExtraMealEquivalent, isDefaultFeastDay } from '@/lib/feastDay';
+import { extraItemLabel, isMealOn } from '@/lib/extraItems';
 
 const EXTRA_OPTIONS_MAP: Record<string, string> = {
   beef: 'গরু', mutton: 'খাসি', chicken: 'গরু/খাসির পরিবর্তে মুরগি',
@@ -119,7 +120,7 @@ export default function BillingManagement() {
 
     const [mealsRes, extraRes, paymentsRes, balancesRes] = await Promise.all([
       fetchMonthRows('daily_meals', 'user_id, lunch, dinner, meal_date', sd, ed),
-      fetchMonthRows('extra_meals', 'user_id, quantity, meal_count_equivalent, meal_date', sd, ed),
+      fetchMonthRows('extra_meals', 'user_id, quantity, meal_count_equivalent, meal_type, meal_date', sd, ed),
       supabase.from('payments').select('user_id, amount').eq('month_id', prevMonth.id),
       supabase.from('member_balances').select('user_id, meal_count_override').eq('month_id', prevMonth.id),
     ]);
@@ -129,7 +130,9 @@ export default function BillingManagement() {
       const count = (m.lunch ? 1 : 0) + (m.dinner ? 1 : 0);
       mealMap.set(m.user_id, (mealMap.get(m.user_id) || 0) + count);
     });
+    const prevMealByUserDate = new Map(mealsRes.map((m: any) => [`${m.user_id}|${m.meal_date}`, m]));
     extraRes.forEach((e: any) => {
+      if (!isMealOn(prevMealByUserDate.get(`${e.user_id}|${e.meal_date}`), e.meal_type)) return;
       const equiv = getExtraMealEquivalent(e);
       mealMap.set(e.user_id, (mealMap.get(e.user_id) || 0) + (Number(e.quantity) || 0) * equiv);
     });
@@ -176,7 +179,9 @@ export default function BillingManagement() {
       const count = (m.lunch ? 1 : 0) + (m.dinner ? 1 : 0);
       userMealMap.set(m.user_id, (userMealMap.get(m.user_id) || 0) + count);
     });
+    const mealByUserDate = new Map(mealsRes.map(m => [`${m.user_id}|${m.meal_date}`, m]));
     extraRes.forEach(e => {
+      if (!isMealOn(mealByUserDate.get(`${e.user_id}|${e.meal_date}`), e.meal_type)) return;
       const equiv = getExtraMealEquivalent(e);
       userMealMap.set(e.user_id, (userMealMap.get(e.user_id) || 0) + (Number(e.quantity) || 0) * equiv);
     });
@@ -567,9 +572,9 @@ export default function BillingManagement() {
                         const d = new Date(`${dateStr}T00:00:00`);
                         const dayIdx = getDay(d);
                         const isFeast = dayIdx === 1 || dayIdx === 5;
-                        const extras = (m.lunch_extra_option || '').split(',').map((s: string) => s.trim()).filter(Boolean);
-                        const extraLabels = extras.map((v: string) => EXTRA_OPTIONS_MAP[v] || v);
-                        const dayExtras = userExtras.filter(e => e.meal_date === dateStr);
+                        const extras = m.lunch ? (m.lunch_extra_option || '').split(',').map((s: string) => s.trim()).filter(Boolean) : [];
+                        const extraLabels = extras.map((v: string) => extraItemLabel(v));
+                        const dayExtras = userExtras.filter(e => e.meal_date === dateStr && isMealOn(m, e.meal_type));
                         const regCount = (m.lunch ? 1 : 0) + (m.dinner ? 1 : 0);
                         const exCount = dayExtras.reduce((a, e) => a + (Number(e.quantity) || 0) * getExtraMealEquivalent(e), 0);
                         const dayTotal = regCount + exCount;

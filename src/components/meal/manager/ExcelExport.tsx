@@ -72,7 +72,7 @@ export default function ExcelExport() {
     const userIds = profiles.map((p) => p.user_id);
     const [{ data: meals }, { data: extraMeals }, { data: specialItems }, { data: specialResponses }] = await Promise.all([
       supabase.from('daily_meals')
-        .select('user_id, lunch, dinner, lunch_extra_option, meal_date')
+        .select('user_id, lunch, dinner, lunch_extra_option, dinner_extra_option, meal_date')
         .eq('meal_date', selectedDate)
         .in('user_id', userIds),
       supabase.from('extra_meals')

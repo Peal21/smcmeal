@@ -19,6 +19,7 @@ import { format } from 'date-fns';
 import { getMealMonthDateRange, getMonthAccess } from '@/lib/mealMonth';
 import { sortByRoll } from '@/lib/sortMembers';
 import { getExtraMealEquivalent } from '@/lib/feastDay';
+import { isMealOn } from '@/lib/extraItems';
 
 const MONTH_QUERY_LIMIT = 10000;
 
@@ -149,7 +150,9 @@ export default function PaymentManagement() {
       const count = (dm.lunch ? 1 : 0) + (dm.dinner ? 1 : 0);
       map.set(dm.user_id, (map.get(dm.user_id) || 0) + count);
     });
+    const mealByUserDate = new Map(dailyMeals.map(dm => [`${dm.user_id}|${dm.meal_date}`, dm]));
     extraMeals.forEach(em => {
+      if (!isMealOn(mealByUserDate.get(`${em.user_id}|${em.meal_date}`), em.meal_type)) return;
       const qty = Number(em.quantity) || 0;
       const equiv = getExtraMealEquivalent(em);
       map.set(em.user_id, (map.get(em.user_id) || 0) + qty * equiv);
