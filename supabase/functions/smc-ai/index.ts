@@ -1,19 +1,22 @@
-// smc-ai — optional free-LLM layer for the SMC AI assistant.
+// smc-ai v2 — free-LLM layer for the SMC AI assistant.
 //
-// The website's deterministic Bangla/Banglish intent engine works
-// with NO keys and NO cost. This function only handles phrasing the
-// engine doesn't recognise, and only when a free-tier key exists in
-// Supabase secrets (Dashboard → Project Settings → Edge Functions):
+// The website's deterministic Bangla/Banglish intent engine handles
+// clear commands with NO keys and NO cost. This function handles
+// ambiguous / free-form phrasing with chat history + user context,
+// using free-tier keys from Supabase secrets (Dashboard → Project
+// Settings → Edge Functions):
 //   GEMINI_API_KEY  (primary — Google AI Studio free tier,
-//                    gemini-2.5-flash-lite, ~500 req/day reported)
+//                    gemini-3.5-flash-lite, ~500 req/day reported)
 //   GROQ_API_KEY    (optional fallback — Groq free tier)
 // Keys NEVER go in the frontend, repo, chat or logs.
 //
 // Safety: verifies the caller's Supabase JWT, rate-limits per user,
-// and returns either an allowlisted intent JSON (re-validated by the
-// app, confirm-before-write in UI) or a Bengali reply. It never
-// writes to the database. On no-key / quota / error it returns
-// { available: false } and the app silently uses the intent engine.
+// and returns allowlisted structured intents (re-validated by the
+// app, confirm-before-write in UI) and/or a Bengali reply. It never
+// writes to the database and never invents meal data — data
+// questions become read intents the app executes under RLS.
+// On no-key / quota / error it returns { available: false } and the
+// app silently uses the intent engine.
 // verify_jwt = false in supabase/config.toml because we verify the
 // JWT ourselves below (same pattern as the other functions).
 
@@ -23,17 +26,35 @@ const corsHeaders = {
   "Content-Type": "application/json",
 };
 
-const SYSTEM_PROMPT = `You are SMC AI, assistant for Satkhira Medical College hostel meal system (SMC Meal).
-The user writes Bengali script or Banglish (Romanised Bengali). Reply ONLY with a JSON object, no markdown:
-{"intent": {...} | null, "reply": "short Bengali reply or null"}
-Intent kinds (allowlist — nothing else):
-- {"kind":"meal_toggle","meal":"lunch"|"dinner"|"both","on":true|false,"dateOffset":1,"offTodayOnly":false}
-- {"kind":"extra_add"|"extra_remove","meal":"lunch"|"dinner","item":"beef"|"mutton"|"chicken"|"egg_fry"|"egg_poach"|"egg_fish_fry"|"egg_fish_poach"|"egg_chicken_fry"|"egg_chicken_poach","dateOffset":1}
+const SYSTEM_PROMPT = `You are SMC AI, the intelligent assistant inside SMC Meal, the Satkhira Medical College hostel meal system.
+The user writes Bengali script, Banglish (Romanised Bengali), or a mix, sometimes with typos. Understand intent deeply, use the chat history for follow-ups ("কালকেও একই করো", "ওটাই dinner-এও দাও", "না, off না, on করো").
+Reply ONLY with a JSON object, no markdown:
+{"intents": [ ... ], "reply": "short Bengali reply or null"}
+
+Domain model you must understand:
+- Regular meals: lunch (লাঞ্চ/দুপুর) and dinner (ডিনার/রাতের), each ON/OFF per date. System default date is TOMORROW (dateOffset 1); 2 = day after tomorrow; explicit date = dateStr "yyyy-MM-dd"; a range = dateStrs list.
+- "Extra lunch" / "extra dinner" = EXTRA MEAL SERVINGS: quantity servings, exactly ONE extra item per serving. "আমার কালকে extra lunch চালু করে দাও" means add 1 extra lunch serving tomorrow; if no item is named, do NOT guess — return a clarify intent asking which item with options.
+- Extra items: beef (গরু), mutton (খাসি), chicken (গরু/খাসির পরিবর্তে মুরগি), egg_fry (ডিম ভাজি), egg_poach (ডিম পোচ), egg_fish_fry, egg_fish_poach, egg_chicken_fry, egg_chicken_poach.
+- "লাঞ্চে extra ডিম ভাজি দাও" (item added to the regular meal) = extra_add, NOT a serving. Quantity >= 2 of an item ("২টা ডিম ভাজি") = extra_meal_add servings with that item repeated.
+- "extra lunch বন্ধ/off করো" = extra_meal_remove with quantity null (remove all). "একটা কমাও" = quantity 1.
+- Meal OFF also clears that meal's extras. Cutoff is the night before (~22:00).
+- Multi-command sentences ("কালকে lunch off, dinner on, আর ডিম পোচ add করো") = multiple intents in the array, shared date applies to all.
+
+Intent allowlist (nothing else):
+- {"kind":"meal_toggle","meal":"lunch"|"dinner"|"both","on":true|false,"dateOffset":1,"dateStr":"yyyy-MM-dd"?,"dateStrs":[...]?,"offTodayOnly":false}
+- {"kind":"extra_meal_add","meal":"lunch"|"dinner","quantity":1,"items":["egg_fry"],"dateOffset":1}
+- {"kind":"extra_meal_remove","meal":"lunch"|"dinner","quantity":null,"dateOffset":1}
+- {"kind":"extra_add"|"extra_remove","meal":"lunch"|"dinner","item":"egg_fry","dateOffset":1}
+- {"kind":"clarify","question":"বাংলা প্রশ্ন","options":[{"label":"ডিম ভাজি","intent":{...}}, ...]}
 - {"kind":"status","dateOffset":1} {"kind":"due"} {"kind":"cutoff"} {"kind":"help"}
-- manager only: {"kind":"counts"} {"kind":"not_updated"} {"kind":"extra_counts"} {"kind":"month_summary"} {"kind":"member_lookup","query":"roll or name"} {"kind":"notice","topic":"..."}
-dateOffset: 1=tomorrow (system default), 2=day after tomorrow.
-If the message is a general question you can answer about the meal system, set intent null and reply in Bengali (max 3 sentences).
-If unsure, intent null and reply asking to rephrase with an example. Never invent meal data, prices or counts.`;
+- manager/admin only: {"kind":"counts","dateOffset":1} {"kind":"not_updated"} {"kind":"extra_counts"} {"kind":"month_summary"} {"kind":"member_lookup","query":"roll or name"} {"kind":"notice","topic":"..."}
+
+Rules:
+- When unsure which item/meal/date, return a clarify intent with 2-5 short Bengali options instead of failing.
+- For data questions (counts, due, status, who didn't update) return the read intent; NEVER invent numbers, prices or names.
+- For general questions about how the meal system works, or notice/announcement drafting, set intents [] and reply in Bengali (max 5 sentences; notice drafts in ╔═╗ ASCII box style).
+- reply: short friendly Bengali, only when it adds something; null when intents speak for themselves.
+- Never promise a write is done; the app asks the user to confirm first.`;
 
 const rateMap = new Map<string, number[]>();
 function rateLimited(userId: string): boolean {
@@ -63,7 +84,7 @@ async function verifyUser(req: Request): Promise<string | null> {
   }
 }
 
-function parseJson(text: string): { intent: unknown; reply: string | null } | null {
+function parseJson(text: string): { intents: unknown; intent: unknown; reply: string | null } | null {
   try {
     const cleaned = text.replace(/```json|```/g, "").trim();
     const start = cleaned.indexOf("{");
@@ -71,43 +92,74 @@ function parseJson(text: string): { intent: unknown; reply: string | null } | nu
     if (start < 0 || end <= start) return null;
     const obj = JSON.parse(cleaned.slice(start, end + 1));
     return {
+      intents: obj.intents ?? null,
       intent: obj.intent ?? null,
-      reply: typeof obj.reply === "string" ? obj.reply.slice(0, 1200) : null,
+      reply: typeof obj.reply === "string" ? obj.reply.slice(0, 1600) : null,
     };
   } catch {
     return null;
   }
 }
 
-async function askGemini(key: string, message: string): Promise<string | null> {
-  const res = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: [{ role: "user", parts: [{ text: message }] }],
-        generationConfig: { temperature: 0.2, maxOutputTokens: 400, responseMimeType: "application/json" },
-      }),
-    },
-  );
-  if (!res.ok) return null;
-  const data = await res.json();
-  return data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || null;
+type ChatTurn = { role: string; text: string };
+
+function contextLine(context: any): string {
+  if (!context || typeof context !== "object") return "";
+  const parts: string[] = [];
+  if (typeof context.today === "string") parts.push(`Today (Asia/Dhaka): ${context.today}. Tomorrow is the default meal date.`);
+  if (typeof context.name === "string" && context.name) parts.push(`User name: ${String(context.name).slice(0, 60)}`);
+  if (typeof context.roll === "string" && context.roll) parts.push(`Roll: ${String(context.roll).slice(0, 20)}`);
+  parts.push(context.isPrivileged
+    ? "User role: manager/admin (manager intents allowed)."
+    : "User role: student (own data only; never return manager intents).");
+  return parts.join(" ");
 }
 
-async function askGroq(key: string, message: string): Promise<string | null> {
+async function askGemini(key: string, message: string, history: ChatTurn[], context: any): Promise<string | null> {
+  const contents = [
+    ...history.slice(-8).map((h) => ({
+      role: h.role === "user" ? "user" : "model",
+      parts: [{ text: String(h.text).slice(0, 300) }],
+    })),
+    { role: "user", parts: [{ text: message }] },
+  ];
+  // Newest free Flash-Lite first; older ID as fallback if retired.
+  for (const model of ["gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: `${SYSTEM_PROMPT}\n${contextLine(context)}` }] },
+          contents,
+          generationConfig: { temperature: 0.2, maxOutputTokens: 800, responseMimeType: "application/json" },
+        }),
+      },
+    );
+    if (!res.ok) continue;
+    const data = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || null;
+    if (text) return text;
+  }
+  return null;
+}
+
+async function askGroq(key: string, message: string, history: ChatTurn[], context: any): Promise<string | null> {
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
     body: JSON.stringify({
-      model: "llama-3.1-8b-instant",
+      model: "openai/gpt-oss-20b",
       temperature: 0.2,
-      max_tokens: 400,
+      max_tokens: 800,
       response_format: { type: "json_object" },
       messages: [
-        { role: "system", content: SYSTEM_PROMPT },
+        { role: "system", content: `${SYSTEM_PROMPT}\n${contextLine(context)}` },
+        ...history.slice(-8).map((h) => ({
+          role: h.role === "user" ? "user" : "assistant",
+          content: String(h.text).slice(0, 300),
+        })),
         { role: "user", content: message },
       ],
     }),
@@ -134,15 +186,19 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const message = typeof body?.message === "string" ? body.message.slice(0, 600) : "";
     if (!message.trim()) return json({ available: false, reason: "empty" });
+    const history: ChatTurn[] = Array.isArray(body?.history)
+      ? body.history.filter((h: any) => h && typeof h.text === "string").slice(-8)
+      : [];
+    const context = body?.context ?? null;
 
     let text: string | null = null;
-    if (geminiKey) text = await askGemini(geminiKey, message).catch(() => null);
-    if (!text && groqKey) text = await askGroq(groqKey, message).catch(() => null);
+    if (geminiKey) text = await askGemini(geminiKey, message, history, context).catch(() => null);
+    if (!text && groqKey) text = await askGroq(groqKey, message, history, context).catch(() => null);
     if (!text) return json({ available: false, reason: "provider_error" });
 
     const parsed = parseJson(text);
     if (!parsed) return json({ available: false, reason: "bad_output" });
-    return json({ available: true, intent: parsed.intent, reply: parsed.reply });
+    return json({ available: true, intents: parsed.intents, intent: parsed.intent, reply: parsed.reply });
   } catch {
     return json({ available: false, reason: "error" });
   }
