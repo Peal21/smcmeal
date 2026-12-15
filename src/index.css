@@ -748,3 +748,61 @@ body {
     animation: none !important;
   }
 }
+
+/* ============================================================
+   SMC AI chat (smc-ai-v1) — dynamic blue/RGB assistant UI.
+   ============================================================ */
+.smc-ai-fab {
+  background-image: linear-gradient(135deg, #2563eb, #0ea5e9 45%, #8b5cf6 90%);
+  background-size: 200% 200%;
+  animation: gradient-shift 5s ease-in-out infinite alternate, smc-ai-bob 3.2s ease-in-out infinite;
+}
+@keyframes smc-ai-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+.smc-ai-panel {
+  animation: smc-ai-panel-in 420ms cubic-bezier(0.22, 1.3, 0.36, 1);
+  transform-origin: bottom right;
+}
+@keyframes smc-ai-panel-in {
+  from { opacity: 0; transform: translateY(26px) scale(0.92); filter: blur(6px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+.smc-ai-header {
+  background-image: linear-gradient(110deg, #1d4ed8, #0284c7 45%, #7c3aed 95%);
+  background-size: 200% 100%;
+  animation: gradient-shift 7s ease-in-out infinite alternate;
+}
+.smc-ai-msg-user {
+  background-image: linear-gradient(120deg, #2563eb, #0284c7);
+  box-shadow: 0 8px 20px -8px rgba(37, 99, 235, 0.6);
+  animation: smc-ai-msg-in 350ms cubic-bezier(0.22, 1.3, 0.36, 1);
+}
+.smc-ai-msg-ai {
+  background: hsl(var(--sunken));
+  color: hsl(var(--foreground));
+  border: 1px solid hsl(199 89% 48% / 0.18);
+  animation: smc-ai-msg-in 350ms cubic-bezier(0.22, 1.3, 0.36, 1);
+}
+@keyframes smc-ai-msg-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.smc-ai-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: #0ea5e9;
+  animation: smc-ai-dot-bounce 900ms ease-in-out infinite;
+}
+@keyframes smc-ai-dot-bounce {
+  0%, 100% { transform: translateY(0); opacity: 0.5; }
+  50% { transform: translateY(-5px); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .smc-ai-fab, .smc-ai-panel, .smc-ai-header,
+  .smc-ai-msg-user, .smc-ai-msg-ai, .smc-ai-dot {
+    animation: none !important;
+  }
+}

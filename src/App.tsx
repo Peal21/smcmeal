@@ -12,6 +12,7 @@ import NotFound from "./pages/NotFound";
 import ScrollProgress from "./components/ScrollProgress";
 import ScrollFX from "./components/ScrollFX";
 import VictoryDayBanner from "./components/VictoryDayBanner";
+import SmcAiChat from "./components/SmcAiChat";
 import PwaInstallPrompt from "./components/PwaInstallPrompt";
 import CongratsDialog from "./components/CongratsDialog";
 
@@ -77,6 +78,8 @@ const App = () => (
             <ScrollFX />
             {/* মহান বিজয় দিবস banner — date-gated 15–16 Dec 2026 (Asia/Dhaka) */}
             <VictoryDayBanner />
+            {/* SMC AI free assistant (logged-in only) */}
+            <SmcAiChat />
             {/* Recovery links are handled in AuthRoute */}
             <Suspense fallback={<LoadingScreen />}>
               <Routes>
