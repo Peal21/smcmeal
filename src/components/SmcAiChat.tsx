@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bot, Send, X, Sparkles, Check, Ban, Mic, Square, Loader2, Volume2, VolumeX } from 'lucide-react';
+import { Bot, Send, X, Sparkles, Check, Ban, Mic, Square, Loader2, Volume2, VolumeX, Copy } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import {
@@ -7,6 +7,8 @@ import {
   type SmcIntent, type ClarifyOption,
 } from '@/lib/smcAi/intent';
 import { describeWrites, executeRead, executeWrites, type AiContext } from '@/lib/smcAi/actions';
+import { classifyRoute } from '@/lib/smcAi/routing';
+import AiMarkdown from '@/components/AiMarkdown';
 import {
   VOICE_LANGS, describeVoiceError, nextVoiceLang,
   MAX_RECORD_MS, MAX_AUDIO_BYTES, pickRecordingMimeType, normalizeAudioMime,
@@ -14,7 +16,10 @@ import {
 } from '@/lib/smcAi/voice';
 
 /**
- * SMC AI (smc-ai-v4) — free inbuilt assistant with voice.
+ * SMC AI (smc-ai-v5) — free inbuilt general assistant with voice.
+ * v5: general smart-assistant mode — study help, routine making,
+ * writing, math, general questions (LLM), markdown/table replies
+ * with copy button; meal commands unchanged.
  * Deterministic Bangla/Banglish intent engine first (zero cost):
  * extra-meal servings, quantities, multi-command, ranges, follow-ups,
  * clarification chips. Ambiguous/free-form input goes to the smc-ai
@@ -33,8 +38,10 @@ type Pending = { intents: SmcIntent[]; description: string } | null;
 
 const QUICK = [
   'কালকে extra lunch চালু করে দাও',
+  'আমার পড়ার রুটিন বানাও',
   'আমার মিলের স্ট্যাটাস কী?',
   'কালকে লাঞ্চ বন্ধ, ডিনার চালু করো',
+  'একটা topic বুঝিয়ে দাও',
   '২টা ডিম ভাজি extra দাও',
   'আমার বকেয়া কত?',
   'কাটঅফ কখন?',
@@ -123,7 +130,7 @@ export default function SmcAiChat() {
     if (!voiceReply || typeof speechSynthesis === 'undefined') return;
     try {
       speechSynthesis.cancel();
-      const clean = text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}✅❌⚠️⏰]/gu, '').replace(/[*_`#]/g, '').slice(0, 420);
+      const clean = text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}✅❌⚠️⏰]/gu, '').replace(/[*_`#|]/g, ' ').replace(/-{3,}/g, ' ').slice(0, 420);
       const u = new SpeechSynthesisUtterance(clean);
       u.lang = 'bn-BD';
       const bnVoice = speechSynthesis.getVoices().find(v => v.lang?.toLowerCase().startsWith('bn'));
@@ -161,9 +168,9 @@ export default function SmcAiChat() {
     return writes.length + reads.length + (clarifyIntent ? 1 : 0) > 0;
   };
 
-  const askLlm = async (text: string): Promise<boolean> => {
+  const askLlm = async (text: string): Promise<{ handled: boolean; reason?: string }> => {
     try {
-      const history = msgsRef.current.slice(-8).map(m => ({ role: m.role, text: m.text.slice(0, 300) }));
+      const history = msgsRef.current.slice(-10).map(m => ({ role: m.role, text: m.text.slice(0, 800) }));
       const { data, error } = await supabase.functions.invoke('smc-ai', {
         body: {
           message: text,
@@ -176,27 +183,29 @@ export default function SmcAiChat() {
           },
         },
       });
-      if (error || !data || data.available === false) return false;
+      if (error || !data || data.available === false) {
+        return { handled: false, reason: typeof data?.reason === 'string' ? data.reason : 'error' };
+      }
       const intents = validateIntents(data.intents ?? data.intent);
       if (intents.length) {
         if (typeof data.reply === 'string' && data.reply.trim() && !intents.some(i => WRITE_KINDS.includes(i.kind))) {
           push('ai', data.reply.trim());
         }
         await handleIntents(intents);
-        return true;
+        return { handled: true };
       }
       const single = validateIntent(data.intent);
       if (single) {
         await handleIntents([single]);
-        return true;
+        return { handled: true };
       }
       if (typeof data.reply === 'string' && data.reply.trim()) {
         push('ai', data.reply.trim());
-        return true;
+        return { handled: true };
       }
-      return false;
+      return { handled: false, reason: 'empty_reply' };
     } catch {
-      return false;
+      return { handled: false, reason: 'error' };
     }
   };
 
@@ -211,17 +220,27 @@ export default function SmcAiChat() {
     setBusy(true);
     try {
       const intents = parseIntents(text, new Date(), lastWriteRef.current);
-      const unknown = intents.every(i => i.kind === 'unknown');
-      // Free-form / question-like phrasing benefits from the LLM even
-      // when the engine matched something shallow.
-      const freeForm = /কেন|কীভাবে|কিভাবে|পরামর্শ|সাজেশন|বুঝিয়ে|বুঝাও|keno|kivabe|poramorsho|suggestion|bujiye/.test(text.toLowerCase());
-      if (unknown || freeForm) {
-        const handled = await askLlm(text);
+      // v5 routing: meal commands stay deterministic; study /
+      // routine / writing / general questions go to the LLM
+      // general-assistant mode; mixed messages try LLM first with
+      // deterministic meal handling as fallback.
+      const route = classifyRoute(text, intents);
+      if (route !== 'meal') {
+        const { handled, reason } = await askLlm(text);
         if (handled) return;
-        if (unknown) {
-          push('ai', 'ঠিক বুঝতে পারিনি 🤔 এভাবে বলুন: "কালকে extra lunch চালু করে দাও", "২টা ডিম ভাজি extra দাও", "কালকে lunch off, dinner on করো", "আমার বকেয়া কত?" — অথবা 🎤 মাইকে মুখে বলুন।');
+        const unknown = intents.every(i => i.kind === 'unknown');
+        if (!unknown) {
+          // LLM unavailable but the meal part is clear — do that part.
+          await handleIntents(intents);
+          if (route === 'mixed') {
+            push('ai', 'ℹ️ সাধারণ প্রশ্নের অংশটার জন্য AI connection লাগবে, এখন পাচ্ছি না — একটু পরে আবার জিজ্ঞেস করুন। মিলের কাজটা উপরে করে দিলাম।');
+          }
           return;
         }
+        push('ai', reason === 'rate_limited'
+          ? '⏳ এই ঘণ্টায় AI প্রশ্নের free limit শেষ — একটু পরে আবার জিজ্ঞেস করুন। মিলের command (যেমন "কালকে lunch off করো") এখনো চলবে।'
+          : '🤖 এই প্রশ্নের উত্তরের জন্য AI connection লাগবে, এখন পাচ্ছি না — একটু পরে আবার চেষ্টা করুন। ততক্ষণে মিলের কাজ বলুন: "কালকে extra lunch চালু করে দাও", "আমার বকেয়া কত?" — অথবা 🎤 মাইকে মুখে বলুন।');
+        return;
       }
       await handleIntents(intents);
     } catch (e: any) {
@@ -497,7 +516,7 @@ export default function SmcAiChat() {
         type="button"
         onClick={() => setOpen(v => !v)}
         aria-label="SMC AI সহকারী খুলুন"
-        data-smc-ai="smc-ai-v4"
+        data-smc-ai="smc-ai-v5"
         className="smc-ai-fab fixed bottom-24 right-4 z-[65] flex h-14 w-14 items-center justify-center rounded-full text-white shadow-[0_12px_32px_-8px_rgba(37,99,235,0.7)] md:bottom-6"
       >
         {open ? <X className="h-6 w-6" /> : <Bot className="h-7 w-7" />}
@@ -520,7 +539,7 @@ export default function SmcAiChat() {
             </span>
             <div className="min-w-0">
               <p className="font-bengali text-sm font-bold leading-tight">SMC AI সহকারী</p>
-              <p className="font-bengali text-[11px] text-white/85">বাংলা / Banglish-এ লিখুন বা 🎤 মুখে বলুন</p>
+              <p className="font-bengali text-[11px] text-white/85">মিল, পড়ালেখা, রুটিন — সবই জিজ্ঞেস করুন 🎤</p>
             </div>
             <button
               type="button"
@@ -544,7 +563,7 @@ export default function SmcAiChat() {
           <div ref={scrollRef} className="flex-1 space-y-2.5 overflow-y-auto px-3 py-3">
             {msgs.length === 0 && (
               <div className="smc-ai-msg-ai max-w-[88%] whitespace-pre-line rounded-2xl rounded-bl-md px-3.5 py-2.5 font-bengali text-sm leading-relaxed">
-                আসসালামু আলাইকুম! 👋 আমি SMC AI। "কালকে extra lunch চালু করে দাও", "২টা ডিম ভাজি extra দাও", "শুক্রবার পর্যন্ত lunch off" — লিখে বা 🎤 মাইকে মুখে বললেই বুঝব। প্রতিটা পরিবর্তনের আগে confirm চাইব।
+                আসসালামু আলাইকুম! 👋 আমি SMC AI — মিলের কাজও করি, পড়ালেখায়ও সাহায্য করি। "কালকে extra lunch চালু করে দাও" বললে মিল সামলাব, আবার "আমার পড়ার রুটিন বানাও" বা "একটা topic বুঝিয়ে দাও" বললে সেটাও করে দেব। লিখে বা 🎤 মাইকে মুখে বলুন।
               </div>
             )}
             {msgs.map(m => (
@@ -553,10 +572,19 @@ export default function SmcAiChat() {
                 className={
                   m.role === 'user'
                     ? 'smc-ai-msg-user ml-auto max-w-[85%] whitespace-pre-line rounded-2xl rounded-br-md px-3.5 py-2.5 font-bengali text-sm leading-relaxed text-white'
-                    : 'smc-ai-msg-ai max-w-[88%] whitespace-pre-line rounded-2xl rounded-bl-md px-3.5 py-2.5 font-bengali text-sm leading-relaxed'
+                    : 'smc-ai-msg-ai max-w-[92%] rounded-2xl rounded-bl-md px-3.5 py-2.5 font-bengali text-sm leading-relaxed'
                 }
               >
-                {m.text}
+                {m.role === 'ai' ? <AiMarkdown text={m.text} /> : m.text}
+                {m.role === 'ai' && m.text.length > 240 && (
+                  <button
+                    type="button"
+                    onClick={() => { void navigator.clipboard?.writeText(m.text).catch(() => {}); }}
+                    className="mt-1.5 flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-700 transition hover:bg-sky-500/20 dark:text-sky-300"
+                  >
+                    <Copy className="h-3 w-3" /> Copy করুন
+                  </button>
+                )}
               </div>
             ))}
             {busy && (

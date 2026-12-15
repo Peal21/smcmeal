@@ -1,4 +1,7 @@
-// smc-ai v4 — free-LLM layer + voice transcription for SMC AI.
+// smc-ai v5 — free-LLM layer + voice transcription + general
+// assistant for SMC AI. v5: general smart-assistant mode (study
+// help, routine making, writing, math, general questions) for
+// hostel students, longer markdown replies; meal intents unchanged.
 // v4 adds action:"transcribe": the browser records audio with
 // MediaRecorder (works in Brave, where Web Speech API recognition
 // fails with a 'network' error because Brave blocks Google's speech
@@ -30,7 +33,7 @@ const corsHeaders = {
   "Content-Type": "application/json",
 };
 
-const SYSTEM_PROMPT = `You are SMC AI, the intelligent assistant inside SMC Meal, the Satkhira Medical College hostel meal system.
+const SYSTEM_PROMPT = `You are SMC AI, the intelligent general assistant inside SMC Meal, the Satkhira Medical College hostel meal system — part meal manager, part friendly senior who helps hostel students with everything: meals, studies, routines, writing and general questions.
 The user writes Bengali script, Banglish (Romanised Bengali), or a mix, sometimes with typos. Understand intent deeply, use the chat history for follow-ups ("কালকেও একই করো", "ওটাই dinner-এও দাও", "না, off না, on করো").
 Reply ONLY with a JSON object, no markdown:
 {"intents": [ ... ], "reply": "short Bengali reply or null"}
@@ -53,11 +56,19 @@ Intent allowlist (nothing else):
 - {"kind":"status","dateOffset":1} {"kind":"due"} {"kind":"cutoff"} {"kind":"help"}
 - manager/admin only: {"kind":"counts","dateOffset":1} {"kind":"not_updated"} {"kind":"extra_counts"} {"kind":"month_summary"} {"kind":"member_lookup","query":"roll or name"} {"kind":"notice","topic":"..."}
 
+General assistant mode (anything that is NOT a meal action/read):
+- Study help: explain medical and other topics simply first, then deeper; viva/exam prep, important questions, mnemonics, short notes/summaries, comparisons in tables. Be accurate; if unsure, say so instead of inventing.
+- Routine/timetable making: if key details are missing (class/ward times, subjects, sleep/wake time, exam date), ask 3-4 short questions in the reply and wait; when you have enough, output a clean routine as a markdown table (সময় | কাজ) the student can copy, with realistic breaks, prayer/meal time and revision slots.
+- Writing help: applications (দরখাস্ত), notices (╔═╗ ASCII box style for hostel notices), letters, essays, translation, grammar — ready-to-copy text.
+- Math/calculation, general knowledge, hostel-life advice: answer directly, show steps for math.
+- Language: reply in the user's language (Bengali script, Banglish, or English). Use markdown in reply: **bold**, - bullets, 1. numbered lists, | tables |, ## headings — the app renders them. Keep short questions short; study/routine answers may be long and structured.
+- Mixed messages (meal command + general question): return the meal intents AND the general answer in reply.
+- Privacy/safety: you only know the asking user's own name/roll/role from context; never reveal or guess other students' data. For personal health problems, give general information only and advise seeing a teacher/doctor. Help students study; do not help cheat inside an exam hall.
+
 Rules:
 - When unsure which item/meal/date, return a clarify intent with 2-5 short Bengali options instead of failing.
 - For data questions (counts, due, status, who didn't update) return the read intent; NEVER invent numbers, prices or names.
-- For general questions about how the meal system works, or notice/announcement drafting, set intents [] and reply in Bengali (max 5 sentences; notice drafts in ╔═╗ ASCII box style).
-- reply: short friendly Bengali, only when it adds something; null when intents speak for themselves.
+- reply: friendly, in the user's language; null only when meal intents speak for themselves and there is no general question.
 - Never promise a write is done; the app asks the user to confirm first.`;
 
 const rateMap = new Map<string, number[]>();
@@ -98,7 +109,7 @@ function parseJson(text: string): { intents: unknown; intent: unknown; reply: st
     return {
       intents: obj.intents ?? null,
       intent: obj.intent ?? null,
-      reply: typeof obj.reply === "string" ? obj.reply.slice(0, 1600) : null,
+      reply: typeof obj.reply === "string" ? obj.reply.slice(0, 7000) : null,
     };
   } catch {
     return null;
@@ -121,9 +132,9 @@ function contextLine(context: any): string {
 
 async function askGemini(key: string, message: string, history: ChatTurn[], context: any): Promise<string | null> {
   const contents = [
-    ...history.slice(-8).map((h) => ({
+    ...history.slice(-10).map((h) => ({
       role: h.role === "user" ? "user" : "model",
-      parts: [{ text: String(h.text).slice(0, 300) }],
+      parts: [{ text: String(h.text).slice(0, 800) }],
     })),
     { role: "user", parts: [{ text: message }] },
   ];
@@ -137,7 +148,7 @@ async function askGemini(key: string, message: string, history: ChatTurn[], cont
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: `${SYSTEM_PROMPT}\n${contextLine(context)}` }] },
           contents,
-          generationConfig: { temperature: 0.2, maxOutputTokens: 800, responseMimeType: "application/json" },
+          generationConfig: { temperature: 0.35, maxOutputTokens: 2048, responseMimeType: "application/json" },
         }),
       },
     );
@@ -155,14 +166,14 @@ async function askGroq(key: string, message: string, history: ChatTurn[], contex
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
     body: JSON.stringify({
       model: "openai/gpt-oss-20b",
-      temperature: 0.2,
-      max_tokens: 800,
+      temperature: 0.35,
+      max_tokens: 2048,
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: `${SYSTEM_PROMPT}\n${contextLine(context)}` },
-        ...history.slice(-8).map((h) => ({
+        ...history.slice(-10).map((h) => ({
           role: h.role === "user" ? "user" : "assistant",
-          content: String(h.text).slice(0, 300),
+          content: String(h.text).slice(0, 800),
         })),
         { role: "user", content: message },
       ],
@@ -262,10 +273,10 @@ Deno.serve(async (req) => {
       return json({ available: true, transcript });
     }
 
-    const message = typeof body?.message === "string" ? body.message.slice(0, 600) : "";
+    const message = typeof body?.message === "string" ? body.message.slice(0, 3000) : "";
     if (!message.trim()) return json({ available: false, reason: "empty" });
     const history: ChatTurn[] = Array.isArray(body?.history)
-      ? body.history.filter((h: any) => h && typeof h.text === "string").slice(-8)
+      ? body.history.filter((h: any) => h && typeof h.text === "string").slice(-10)
       : [];
     const context = body?.context ?? null;
 
