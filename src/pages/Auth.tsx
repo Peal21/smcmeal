@@ -682,6 +682,15 @@ export default function Auth() {
             </CardContent>
           </Card>
 
+          {/* ── View as: guest read-only preview, no login ── */}
+          <a
+            href="/view"
+            className="mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-sky-600 via-blue-600 to-fuchsia-600 px-6 py-3.5 font-bengali font-bold text-white shadow-lg transition hover:scale-[1.02]"
+          >
+            👀 View as — শুধু দেখুন
+            <span className="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-semibold">login ছাড়া</span>
+          </a>
+
           {/* ── Footer ── */}
           <div className="text-center mt-6 space-y-1">
             <p className="text-xs text-ink-muted font-bengali">

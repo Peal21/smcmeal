@@ -8,6 +8,7 @@ import { lazy, Suspense } from "react";
 import { ThemeProvider } from "next-themes";
 import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
+import ViewAs from "./pages/ViewAs";
 import NotFound from "./pages/NotFound";
 import ScrollProgress from "./components/ScrollProgress";
 import ScrollFX from "./components/ScrollFX";
@@ -84,6 +85,8 @@ const App = () => (
             <Suspense fallback={<LoadingScreen />}>
               <Routes>
                 <Route path="/auth" element={<AuthRoute />} />
+                {/* Guest "View as" read-only preview — no login, demo data, no writes */}
+                <Route path="/view" element={<ViewAs />} />
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
                 <Route path="*" element={<NotFound />} />
