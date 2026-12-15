@@ -1,9 +1,60 @@
-// View-as (guest read-only preview) — demo data + guards.
-// No real member data is ever used here: anonymous visitors only ever see
-// clearly-labelled sample data, and no write path exists in this mode.
+// View-as (guest read-only preview) — live data + guards.
+// Alex explicitly chose REAL live data in view mode (2026-12-15), served
+// sanitized by the view-as-data edge function (SELECT-only, RLS untouched).
+// Contact identifiers (phone/telegram/email/auth ids) are never included,
+// and sanitizeViewPayload strips them again client-side as defence in depth.
+// Demo data below is only the labelled fallback if the live fetch fails.
+// No write path exists in this mode.
 
 export const VIEW_ONLY_TOAST = "এটা শুধু দেখার mode — change করতে login করুন";
-export const VIEW_ONLY_BANNER = "👀 View-only mode — শুধু দেখা যাবে, কিছু change করা যাবে না (demo data)";
+export const VIEW_ONLY_BANNER = "👀 View-only mode — live data, শুধু দেখা যাবে, কিছু change করা যাবে না";
+export const VIEW_ONLY_BANNER_DEMO = "👀 View-only mode — শুধু দেখা যাবে, কিছু change করা যাবে না (demo data)";
+
+export interface ViewMember {
+  name: string;
+  roll: string;
+  lunch: boolean;
+  dinner: boolean;
+  updated: boolean;
+  extra: string | null;
+  extraItems: string[];
+  monthMeals: number;
+  due: number;
+}
+
+export interface ViewPayload {
+  live: true;
+  date: string;
+  monthLabel: string | null;
+  mealRate: number;
+  stats: { lunchOn: number; dinnerOn: number; members: number; notUpdated: number; monthMeals: number };
+  extraCounts: { label: string; count: number }[];
+  members: ViewMember[];
+}
+
+const FORBIDDEN_KEYS = new Set([
+  "phone", "telegram_chat_id", "telegram", "email", "user_id", "userId",
+  "id", "auth_id", "password", "token", "access_token", "refresh_token",
+]);
+
+/** Recursively strip contact/auth identifiers from any payload. */
+export function sanitizeViewPayload<T>(value: T): T {
+  if (Array.isArray(value)) return value.map((v) => sanitizeViewPayload(v)) as T;
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (FORBIDDEN_KEYS.has(k)) continue;
+      out[k] = sanitizeViewPayload(v);
+    }
+    return out as T;
+  }
+  return value;
+}
+
+export function isViewPayload(data: unknown): data is ViewPayload {
+  const d = data as ViewPayload | null;
+  return Boolean(d && d.live === true && Array.isArray(d.members) && d.stats && typeof d.date === "string");
+}
 
 export interface DemoMember {
   name: string;

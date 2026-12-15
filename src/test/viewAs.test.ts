@@ -32,3 +32,31 @@ describe("view-as guest mode guards", () => {
     expect(guestAiReply("hello").blocked).toBe(false);
   });
 });
+
+import { sanitizeViewPayload, isViewPayload } from "@/lib/viewAs";
+
+describe("view-as live payload sanitization", () => {
+  it("strips phone/telegram/email/auth ids at any depth", () => {
+    const dirty = {
+      live: true, date: "2026-12-15",
+      stats: { lunchOn: 1, dinnerOn: 1, members: 1, notUpdated: 0, monthMeals: 10 },
+      extraCounts: [{ label: "গরু", count: 1 }],
+      members: [{
+        name: "A", roll: "1", lunch: true, dinner: true, updated: true,
+        extra: "গরু", extraItems: ["গরু"], monthMeals: 10, due: 100,
+        phone: "01xxx", telegram_chat_id: "123", email: "a@b.c",
+        user_id: "uuid", id: "uuid2", password: "x", token: "y",
+      }],
+    };
+    const clean = sanitizeViewPayload(dirty) as any;
+    const text = JSON.stringify(clean);
+    for (const bad of ["phone", "telegram", "email", "user_id", "password", "token", "01xxx", "a@b.c"]) {
+      expect(text).not.toContain(bad);
+    }
+    expect(clean.members[0].name).toBe("A");
+    expect(clean.members[0].due).toBe(100);
+    expect(isViewPayload(clean)).toBe(true);
+    expect(isViewPayload({ live: false })).toBe(false);
+    expect(isViewPayload(null)).toBe(false);
+  });
+});
