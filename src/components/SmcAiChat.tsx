@@ -7,9 +7,10 @@ import {
   type SmcIntent, type ClarifyOption,
 } from '@/lib/smcAi/intent';
 import { describeWrites, executeRead, executeWrites, type AiContext } from '@/lib/smcAi/actions';
+import { VOICE_LANGS, describeVoiceError, nextVoiceLang } from '@/lib/smcAi/voice';
 
 /**
- * SMC AI (smc-ai-v2) — free inbuilt assistant with voice.
+ * SMC AI (smc-ai-v3) — free inbuilt assistant with voice.
  * Deterministic Bangla/Banglish intent engine first (zero cost):
  * extra-meal servings, quantities, multi-command, ranges, follow-ups,
  * clarification chips. Ambiguous/free-form input goes to the smc-ai
@@ -41,6 +42,8 @@ type SpeechRec = {
   lang: string;
   interimResults: boolean;
   continuous: boolean;
+  maxAlternatives: number;
+  onstart: (() => void) | null;
   onresult: ((e: any) => void) | null;
   onend: (() => void) | null;
   onerror: ((e: any) => void) | null;
@@ -69,6 +72,10 @@ export default function SmcAiChat() {
   );
   const scrollRef = useRef<HTMLDivElement>(null);
   const recRef = useRef<SpeechRec | null>(null);
+  const userStoppedRef = useRef(false);
+  const autoSendTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const busyRef = useRef(false);
+  busyRef.current = busy;
   const lastWriteRef = useRef<SmcIntent | null>(null);
   const msgsRef = useRef<Msg[]>([]);
   msgsRef.current = msgs;
@@ -87,6 +94,7 @@ export default function SmcAiChat() {
   }, [msgs, pending, clarify, busy, open]);
 
   useEffect(() => () => {
+    if (autoSendTimerRef.current) clearTimeout(autoSendTimerRef.current);
     try { recRef.current?.stop(); } catch { /* noop */ }
     if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
   }, []);
@@ -176,7 +184,7 @@ export default function SmcAiChat() {
 
   const send = async (raw?: string) => {
     const text = (raw ?? input).trim();
-    if (!text || busy) return;
+    if (!text || busyRef.current) return;
     setInput('');
     setVoiceHint('');
     setPending(null);
@@ -233,21 +241,19 @@ export default function SmcAiChat() {
     }
   };
 
-  const toggleVoice = () => {
-    if (listening) {
-      try { recRef.current?.stop(); } catch { /* noop */ }
-      setListening(false);
-      return;
-    }
+  const startRecognition = (lang: string) => {
     const rec = getRecognition();
-    if (!rec) {
-      push('ai', '🎤 দুঃখিত, এই browser-এ voice input সাপোর্ট করে না (Chrome/Edge-এ কাজ করে)। লিখে বললেও আমি সব বুঝব — যেমন "কালকে extra lunch চালু করে দাও"।');
-      return;
-    }
-    rec.lang = 'bn-BD';
+    if (!rec) return false;
+    rec.lang = lang;
     rec.interimResults = true;
     rec.continuous = false;
+    rec.maxAlternatives = 1;
     let finalText = '';
+    let gotError = false;
+    rec.onstart = () => {
+      setListening(true);
+      setVoiceHint('🎤 শুনছি… বাংলায় বলুন, যেমন "কালকে extra lunch চালু করে দাও"');
+    };
     rec.onresult = (e: any) => {
       let interim = '';
       for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -258,28 +264,77 @@ export default function SmcAiChat() {
       setInput((finalText + interim).trim());
     };
     rec.onerror = (e: any) => {
-      setListening(false);
-      if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed') {
-        push('ai', '🎤 মাইকের অনুমতি পাইনি। Browser-এর address bar থেকে microphone Allow করে আবার চেষ্টা করুন, অথবা লিখে বলুন।');
-      } else if (e?.error === 'no-speech') {
-        setVoiceHint('কিছু শুনতে পাইনি — আবার মাইক চেপে বলুন।');
+      gotError = true;
+      console.warn('[smc-ai voice] recognition error:', e?.error, 'lang:', lang);
+      const info = describeVoiceError(e?.error, userStoppedRef.current);
+      if (info.action === 'retry-next-lang') {
+        const next = nextVoiceLang(lang);
+        if (next) {
+          setVoiceHint('🎤 ভাষা বদলে আবার শুনছি…');
+          setTimeout(() => startRecognition(next), 150);
+          return;
+        }
+        setListening(false);
+        push('ai', '🎤 এই device-এ বাংলা voice recognition সাপোর্ট করছে না। Chrome browser-এ smcmeal.me খুলে চেষ্টা করুন, অথবা লিখে বলুন।');
+        return;
       }
+      setListening(false);
+      if (info.action === 'show-message') push('ai', info.message);
     };
     rec.onend = () => {
       setListening(false);
-      if (finalText.trim()) {
-        setInput(finalText.trim());
-        setVoiceHint('🎤 শুনেছি! ঠিক থাকলে Send চাপুন, ভুল হলে লিখে ঠিক করুন।');
+      const text = finalText.trim();
+      if (text && !gotError) {
+        setInput(text);
+        setVoiceHint('🎤 শুনেছি! পাঠিয়ে দিচ্ছি… ভুল হলে লেখাটা ঠিক করে নিন।');
+        if (autoSendTimerRef.current) clearTimeout(autoSendTimerRef.current);
+        autoSendTimerRef.current = setTimeout(() => { void send(text); }, 900);
+      } else if (!gotError && !userStoppedRef.current) {
+        setVoiceHint('🎤 কিছু শুনতে পাইনি — আবার মাইক চেপে পরিষ্কার করে বলুন।');
       }
     };
     recRef.current = rec;
     try {
       rec.start();
       setListening(true);
-      setVoiceHint('🎤 শুনছি… বাংলায় বলুন, যেমন "কালকে extra lunch চালু করে দাও"');
-    } catch {
+      return true;
+    } catch (err) {
+      console.warn('[smc-ai voice] start failed:', err, 'lang:', lang);
       setListening(false);
+      const next = nextVoiceLang(lang);
+      if (next) return startRecognition(next);
+      push('ai', '🎤 Voice শুরু করা গেল না — আবার মাইক চাপুন, Chrome-এ সবচেয়ে ভালো কাজ করে, অথবা লিখে বলুন।');
+      return false;
     }
+  };
+
+  const toggleVoice = async () => {
+    if (listening) {
+      userStoppedRef.current = true;
+      try { recRef.current?.stop(); } catch { /* noop */ }
+      setListening(false);
+      setVoiceHint('');
+      return;
+    }
+    if (!getRecognition()) {
+      push('ai', '🎤 দুঃখিত, এই browser-এ voice input সাপোর্ট করে না। Android-এ Chrome, iPhone-এ Safari-র নতুন version-এ কাজ করে; Facebook/Messenger-এর ভেতরের browser-এ হয় না। লিখে বললেও আমি সব বুঝব — যেমন "কালকে extra lunch চালু করে দাও"।');
+      return;
+    }
+    userStoppedRef.current = false;
+    // Mic permission preflight: triggers the browser prompt reliably and
+    // distinguishes "permission denied" from recognition failures.
+    try {
+      if (navigator.mediaDevices?.getUserMedia) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream.getTracks().forEach(t => t.stop());
+      }
+    } catch (err: any) {
+      console.warn('[smc-ai voice] getUserMedia failed:', err?.name);
+      push('ai', describeVoiceError('not-allowed', false).message);
+      return;
+    }
+    setVoiceHint('🎤 শুনছি… বাংলায় বলুন, যেমন "কালকে extra lunch চালু করে দাও"');
+    startRecognition(VOICE_LANGS[0]);
   };
 
   const toggleVoiceReply = () => {
@@ -298,7 +353,7 @@ export default function SmcAiChat() {
         type="button"
         onClick={() => setOpen(v => !v)}
         aria-label="SMC AI সহকারী খুলুন"
-        data-smc-ai="smc-ai-v2"
+        data-smc-ai="smc-ai-v3"
         className="smc-ai-fab fixed bottom-24 right-4 z-[65] flex h-14 w-14 items-center justify-center rounded-full text-white shadow-[0_12px_32px_-8px_rgba(37,99,235,0.7)] md:bottom-6"
       >
         {open ? <X className="h-6 w-6" /> : <Bot className="h-7 w-7" />}
@@ -457,7 +512,7 @@ export default function SmcAiChat() {
             </button>
             <input
               value={input}
-              onChange={e => setInput(e.target.value)}
+              onChange={e => { if (autoSendTimerRef.current) clearTimeout(autoSendTimerRef.current); setInput(e.target.value); }}
               placeholder={listening ? 'শুনছি…' : 'লিখুন… যেমন: kalke extra lunch chalu koro'}
               aria-label="SMC AI-কে বার্তা লিখুন"
               className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-hairline bg-sunken px-3.5 font-bengali text-sm text-ink outline-none placeholder:text-ink-muted focus:border-sky-400"
