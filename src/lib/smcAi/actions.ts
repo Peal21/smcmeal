@@ -277,7 +277,7 @@ const extraLabels = (raw: unknown) =>
 export async function executeRead(ctx: AiContext, intent: SmcIntent): Promise<string> {
   switch (intent.kind) {
     case 'greeting':
-      return `আসসালামু আলাইকুম ${ctx.name ? ctx.name.split(' ')[0] : ''}! 👋 আমি SMC AI। মিল চালু/বন্ধ, extra item, বকেয়া, কাটঅফ — বাংলায় বা Banglish-এ বললেই করে দেব। "সাহায্য" লিখলে সব কমান্ড দেখতে পাবেন।`;
+      return `আসসালামু আলাইকুম ${ctx.name ? ctx.name.split(' ')[0] : ''}! 👋 আমি SMC AI। মিল চালু/বন্ধ, extra item, বকেয়া, কাটঅফ তো আছেই — পড়ালেখার topic বুঝিয়ে দেওয়া, পড়ার রুটিন বানানো, যেকোনো প্রশ্নের উত্তরও দিতে পারি। "সাহায্য" লিখলে সব দেখতে পাবেন।`;
     case 'help':
       return [
         '🤖 SMC AI — যা যা বলতে পারেন:',
@@ -294,7 +294,11 @@ export async function executeRead(ctx: AiContext, intent: SmcIntent): Promise<st
         ...(ctx.isPrivileged
           ? ['• "আজকে কয়টা মিল?" (ম্যানেজার)', '• "কে কে আপডেট দেয়নি?"', '• "রোল ১২৩-এর মিল কী?"', '• "নোটিশ লেখো: কাল ছুটি"']
           : []),
-        'প্রতিটা পরিবর্তনের আগে আমি confirm চাইব, ভুল হবে না ইনশাআল্লাহ।',
+        '📚 পড়ালেখা ও সাধারণ প্রশ্নও চলবে:',
+        '• "আমার পড়ার রুটিন বানাও" (class-এর সময়, subject বললে সুন্দর করে সাজিয়ে দেব)',
+        '• "একটা topic বুঝিয়ে দাও: brachial plexus"',
+        '• "viva-র জন্য গুরুত্বপূর্ণ প্রশ্ন দাও" · "দরখাস্ত লিখে দাও" · যেকোনো প্রশ্ন',
+        'প্রতিটা মিল-পরিবর্তনের আগে আমি confirm চাইব, ভুল হবে না ইনশাআল্লাহ।',
       ].join('\n');
     case 'cutoff': {
       const c = await fetchCutoff();
