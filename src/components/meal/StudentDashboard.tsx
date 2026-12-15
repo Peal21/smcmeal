@@ -809,9 +809,8 @@ export default function StudentDashboard() {
     const qty = parseInt(extraQuantity) || 0;
     if (qty < 1 || qty > 10) { toast.error('১ থেকে ১০ এর মধ্যে দিন'); return; }
     setEditingExtraMealId(null);
-    // Pre-fill with the SAME meal type's extra options (lunch ↔ lunch, dinner ↔ dinner)
-    const regularExtras = getSelectedExtras(extraMealType as 'lunch' | 'dinner');
-    setPendingExtraOption(regularExtras.slice(0, qty));
+    // No pre-selection: the user must actively choose the item(s).
+    setPendingExtraOption([]);
     setShowExtraItemDialog(true);
   };
 
@@ -829,8 +828,8 @@ export default function StudentDashboard() {
       setEditingExtraMealId(null);
       setExtraMealType(type);
       setExtraQuantity('1');
-      const regularExtras = getSelectedExtras(type);
-      setPendingExtraOption(regularExtras.slice(0, 1));
+      // No pre-selection on turning extra ON — user selects the item.
+      setPendingExtraOption([]);
       setShowExtraItemDialog(true);
     }
   };
@@ -1790,16 +1789,32 @@ export default function StudentDashboard() {
               </div>
             </div>
           )}
+          {/* Main extra items: গরু / খাসি / গরু-খাসির পরিবর্তে মুরগি — nothing pre-selected */}
           <div className="space-y-2">
-            {EXTRA_OPTIONS.map(o => {
+            <p className="font-bengali text-xs font-bold text-ink-secondary">🍖 মূল আইটেম বাছুন</p>
+            {EXTRA_OPTIONS.filter(o => o.group === 'meat').map(o => {
               const count = pendingExtraOption.filter(v => v === o.value).length;
               return (
-                <div key={o.value} className={`press flex items-center justify-between gap-2 p-2.5 rounded-lg border ${count > 0 ? 'border-brand-700 bg-brand-100 text-brand-700' : 'border-hairline hover:border-border-strong hover:bg-sunken'}`}>
-                  <span className="font-bengali text-sm">{o.label}</span>
+                <div key={o.value} className={`press flex items-center justify-between gap-2 p-3 rounded-xl border-2 ${count > 0 ? 'border-rose-500 bg-rose-500/10 text-rose-700 dark:text-rose-300' : 'border-rose-400/40 bg-gradient-to-r from-rose-500/5 to-amber-500/5 hover:border-rose-400'}`}>
+                  <span className="font-bengali text-base font-bold">🍖 {o.label}</span>
                   <div className="flex items-center gap-2">
                     <Button type="button" size="icon" variant="outline" className="h-11 w-11 rounded-full" onClick={() => decExtraItem(o.value)} disabled={count === 0}>−</Button>
                     <span className="w-6 text-center font-bold font-data tabular text-sm">{count}</span>
                     <Button type="button" size="icon" variant="outline" className="h-11 w-11 rounded-full" onClick={() => incExtraItem(o.value)}>+</Button>
+                  </div>
+                </div>
+              );
+            })}
+            <p className="font-bengali text-[11px] text-ink-muted pt-1">অন্যান্য (ডিম)</p>
+            {EXTRA_OPTIONS.filter(o => o.group !== 'meat').map(o => {
+              const count = pendingExtraOption.filter(v => v === o.value).length;
+              return (
+                <div key={o.value} className={`press flex items-center justify-between gap-2 p-2 rounded-lg border ${count > 0 ? 'border-brand-700 bg-brand-100 text-brand-700' : 'border-hairline hover:border-border-strong hover:bg-sunken'}`}>
+                  <span className="font-bengali text-xs text-ink-secondary">🍳 {o.label}</span>
+                  <div className="flex items-center gap-2">
+                    <Button type="button" size="icon" variant="outline" className="h-9 w-9 rounded-full" onClick={() => decExtraItem(o.value)} disabled={count === 0}>−</Button>
+                    <span className="w-5 text-center font-bold font-data tabular text-xs">{count}</span>
+                    <Button type="button" size="icon" variant="outline" className="h-9 w-9 rounded-full" onClick={() => incExtraItem(o.value)}>+</Button>
                   </div>
                 </div>
               );
@@ -1825,7 +1840,7 @@ export default function StudentDashboard() {
           )}
           <div className="flex gap-2 pt-2">
             <Button variant="outline" className="flex-1 font-bengali" onClick={() => { setShowExtraItemDialog(false); setEditingExtraMealId(null); }}>বাতিল</Button>
-            <Button className="flex-1 font-bengali" onClick={confirmAddExtraMeal}>
+            <Button className="flex-1 font-bengali" onClick={confirmAddExtraMeal} disabled={pendingExtraOption.length !== (parseInt(extraQuantity) || 0)}>
               <Check className="h-4 w-4 mr-1" /> {editingExtraMealId ? 'আপডেট' : 'নিশ্চিত'}
             </Button>
           </div>

@@ -55,11 +55,14 @@ describe('SMC AI v2 — extra lunch/dinner servings', () => {
     expect(intent.kind).toBe('clarify');
     if (intent.kind === 'clarify') {
       expect(intent.question).toContain('Extra lunch');
-      expect(intent.options.map(o => o.label)).toEqual(
-        expect.arrayContaining(['ডিম ভাজি', 'ডিম পোচ', 'গরু', 'খাসি']),
-      );
+      // গরু/খাসি/মুরগি primary first, egg secondary, none pre-selected
+      expect(intent.options.map(o => o.label)).toEqual([
+        'গরু', 'খাসি', 'গরু/খাসির পরিবর্তে মুরগি', 'ডিম ভাজি', 'ডিম পোচ',
+      ]);
+      expect(intent.options.slice(0, 3).every(o => o.primary)).toBe(true);
+      expect(intent.options.slice(3).every(o => o.primary === false)).toBe(true);
       expect(intent.options[0].intent).toMatchObject({
-        kind: 'extra_meal_add', meal: 'lunch', quantity: 1, dateOffset: 1,
+        kind: 'extra_meal_add', meal: 'lunch', quantity: 1, items: ['beef'], dateOffset: 1,
       });
     }
   });

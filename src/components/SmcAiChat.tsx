@@ -365,18 +365,40 @@ export default function SmcAiChat() {
                 <span className="smc-ai-dot" /><span className="smc-ai-dot" style={{ animationDelay: '150ms' }} /><span className="smc-ai-dot" style={{ animationDelay: '300ms' }} />
               </div>
             )}
-            {clarify && !busy && (
-              <div className="flex flex-wrap gap-1.5 pt-1">
-                {clarify.options.map(o => (
-                  <button
-                    key={o.label}
-                    type="button"
-                    onClick={() => void chooseClarify(o)}
-                    className="min-h-[40px] rounded-full border border-sky-400/50 bg-sky-500/15 px-3.5 py-2 font-bengali text-sm font-semibold text-sky-700 transition hover:bg-sky-500/30 active:scale-95 dark:text-sky-200"
-                  >
-                    {o.label}
-                  </button>
-                ))}
+{clarify && !busy && (
+              <div className="space-y-1.5 pt-1">
+                {/* Primary extra items first: গরু / খাসি / মুরগি — none pre-selected */}
+                <div className="flex flex-wrap gap-1.5">
+                  {clarify.options.filter(o => o.primary !== false).map(o => (
+                    <button
+                      key={o.label}
+                      type="button"
+                      onClick={() => void chooseClarify(o)}
+                      className={`rounded-full font-bengali font-bold transition active:scale-95 ${
+                        o.primary
+                          ? 'min-h-[48px] bg-gradient-to-r from-rose-500 via-orange-500 to-amber-500 px-4 py-2.5 text-base text-white shadow-[0_8px_20px_-6px_rgba(244,63,94,0.65)] hover:brightness-110'
+                          : 'min-h-[40px] border border-sky-400/50 bg-sky-500/15 px-3.5 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-500/30 dark:text-sky-200'
+                      }`}
+                    >
+                      {o.primary ? `🍖 ${o.label}` : o.label}
+                    </button>
+                  ))}
+                </div>
+                {clarify.options.some(o => o.primary === false) && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-bengali text-[11px] text-ink-muted">অন্যান্য:</span>
+                    {clarify.options.filter(o => o.primary === false).map(o => (
+                      <button
+                        key={o.label}
+                        type="button"
+                        onClick={() => void chooseClarify(o)}
+                        className="min-h-[34px] rounded-full border border-hairline bg-sunken px-3 py-1.5 font-bengali text-xs font-medium text-ink-secondary transition hover:bg-sky-500/15 active:scale-95"
+                      >
+                        🍳 {o.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
             {pending && !busy && (
