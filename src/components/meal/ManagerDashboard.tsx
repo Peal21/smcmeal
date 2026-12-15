@@ -183,7 +183,7 @@ export default function ManagerDashboard() {
           {/* Left-to-right dark scrim so the text stays readable */}
           <div className="absolute inset-0 bg-gradient-to-r from-black/75 via-black/45 to-black/10" aria-hidden="true" />
 
-          <div className="relative p-5 sm:p-6 text-white">
+          <div className="hero-content-parallax relative p-5 sm:p-6 text-white">
             <p className="flex items-center gap-1.5 text-[11px] font-medium tracking-wide text-white/80 font-bengali">
               <CalendarDays className="h-3.5 w-3.5" />
               অ্যাডমিন প্যানেল • আগামীকাল {format(addDays(new Date(), 1), 'dd MMMM yyyy')}

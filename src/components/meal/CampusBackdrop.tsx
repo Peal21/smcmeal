@@ -58,8 +58,8 @@ export default function CampusBackdrop() {
       const y = window.scrollY;
       // Photos drift slower than the page (0.22x, capped at 80px);
       // aurora drifts even slower (0.10x, capped at 60px).
-      photoRef.current?.style.setProperty('--px', `${Math.min(y * 0.22, 80).toFixed(1)}px`);
-      auroraRef.current?.style.setProperty('--px', `${Math.min(y * 0.1, 60).toFixed(1)}px`);
+      photoRef.current?.style.setProperty('--px', `${Math.min(y * 0.3, 110).toFixed(1)}px`);
+      auroraRef.current?.style.setProperty('--px', `${Math.min(y * 0.16, 90).toFixed(1)}px`);
     };
     const onScroll = () => {
       if (!ticking) {
