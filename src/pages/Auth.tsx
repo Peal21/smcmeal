@@ -300,7 +300,7 @@ export default function Auth() {
           <img src="/smc_1.jpg" alt="সাতক্ষীরা মেডিকেল কলেজ" className="hero-kenburns absolute inset-0 h-full w-full object-cover" />
           {/* Dark scrim: bottom 70% gradient so the headline stays readable */}
           <div className="absolute inset-x-0 bottom-0 h-[70%] bg-gradient-to-t from-black/80 via-black/40 to-transparent" aria-hidden="true" />
-          <div className="relative z-10 flex h-full flex-col justify-end p-5 lg:p-10">
+          <div className="hero-content-parallax relative z-10 flex h-full flex-col justify-end p-5 lg:p-10">
             <h1 className="animate-fade-up font-bengali text-[30px] leading-[36px] font-bold tracking-[-0.01em] text-white lg:text-[40px] lg:leading-[48px]">
               সাতক্ষীরা মেডিকেল কলেজ
             </h1>

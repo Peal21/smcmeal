@@ -10,6 +10,8 @@ import Auth from "./pages/Auth";
 import Dashboard from "./pages/Dashboard";
 import NotFound from "./pages/NotFound";
 import ScrollProgress from "./components/ScrollProgress";
+import ScrollFX from "./components/ScrollFX";
+import VictoryDayBanner from "./components/VictoryDayBanner";
 import PwaInstallPrompt from "./components/PwaInstallPrompt";
 import CongratsDialog from "./components/CongratsDialog";
 
@@ -71,6 +73,10 @@ const App = () => (
           <BrowserRouter>
             {/* Scroll progress bar (dynamic v3) — pinned to the very top on every page */}
             <ScrollProgress />
+            {/* Global scroll spectacle: auto-reveal cards/sections + scroll-linked vars */}
+            <ScrollFX />
+            {/* মহান বিজয় দিবস banner — date-gated 15–16 Dec 2026 (Asia/Dhaka) */}
+            <VictoryDayBanner />
             {/* Recovery links are handled in AuthRoute */}
             <Suspense fallback={<LoadingScreen />}>
               <Routes>
