@@ -21,7 +21,7 @@
 
 export type MealKind = 'lunch' | 'dinner' | 'both';
 
-export type ClarifyOption = { label: string; intent: SmcIntent };
+export type ClarifyOption = { label: string; intent: SmcIntent; primary?: boolean };
 
 export type SmcIntent =
   | { kind: 'meal_toggle'; meal: MealKind; on: boolean; dateOffset: number; dateStr?: string; dateStrs?: string[]; offTodayOnly?: boolean }
@@ -62,8 +62,14 @@ export const EXCLUSION_GROUPS: Record<string, string[]> = {
   egg_fry: ['egg_fish_fry', 'egg_fish_poach', 'egg_chicken_fry', 'egg_chicken_poach', 'egg_fry', 'egg_poach'],
 };
 
-/** Main items offered as clarification chips. */
-export const CHIP_ITEMS = ['egg_fry', 'egg_poach', 'beef', 'mutton', 'chicken'];
+/**
+ * Extra-meal item hierarchy (alex, 2026-12-15): গরু / খাসি /
+ * গরু-খাসির পরিবর্তে মুরগি are the MAIN extra items, presented
+ * first and prominent, never pre-selected. Egg items are secondary.
+ */
+export const PRIMARY_EXTRA_ITEMS = ['beef', 'mutton', 'chicken'];
+export const SECONDARY_EXTRA_ITEMS = ['egg_fry', 'egg_poach'];
+export const CHIP_ITEMS = [...PRIMARY_EXTRA_ITEMS, ...SECONDARY_EXTRA_ITEMS];
 
 const BN_DIGITS = '০১২৩৪৫৬৭৮৯';
 
@@ -200,6 +206,7 @@ const ADD_WORDS = ['যোগ', 'jog', 'add', 'চাই', 'chai', 'দাও', 
 function itemChips(meal: 'lunch' | 'dinner', quantity: number, date: DateInfo): ClarifyOption[] {
   return CHIP_ITEMS.map(item => ({
     label: EXTRA_ITEMS[item].label,
+    primary: PRIMARY_EXTRA_ITEMS.includes(item),
     intent: {
       kind: 'extra_meal_add', meal, quantity,
       items: Array.from({ length: quantity }, () => item),
@@ -235,7 +242,7 @@ function parseClause(t: string, now: Date, shared: DateInfo): SmcIntent {
       if (!item) {
         return {
           kind: 'clarify',
-          question: `🍽️ ${meal === 'lunch' ? 'Extra lunch' : 'Extra dinner'} চালু করব — কোন আইটেমটা দেব? ${quantity > 1 ? `(${quantity}টা serving)` : ''}`,
+          question: `🍽️ ${meal === 'lunch' ? 'Extra lunch' : 'Extra dinner'} চালু করব — কোন আইটেমটা দেব? গরু, খাসি, নাকি গরু/খাসির পরিবর্তে মুরগি? ${quantity > 1 ? `(${quantity}টা serving)` : ''}`,
           options: itemChips(meal, quantity, date),
         };
       }
@@ -304,7 +311,7 @@ function parseClause(t: string, now: Date, shared: DateInfo): SmcIntent {
         label: m === 'lunch' ? '☀️ Extra lunch' : '🌙 Extra dinner',
         intent: {
           kind: 'clarify',
-          question: `🍽️ ${m === 'lunch' ? 'Extra lunch' : 'Extra dinner'} — কোন আইটেমটা দেব?`,
+          question: `🍽️ ${m === 'lunch' ? 'Extra lunch' : 'Extra dinner'} — কোন আইটেমটা দেব? গরু, খাসি, নাকি গরু/খাসির পরিবর্তে মুরগি?`,
           options: itemChips(m, qty ?? 1, date),
         } as SmcIntent,
       })),
@@ -517,7 +524,7 @@ export function validateIntent(value: unknown, depth = 0): SmcIntent | null {
         const opt = o as Record<string, unknown>;
         const intent = validateIntent(opt.intent, depth + 1);
         if (typeof opt.label === 'string' && intent) {
-          options.push({ label: opt.label.slice(0, 60), intent });
+          options.push({ label: opt.label.slice(0, 60), intent, primary: opt.primary === true });
         }
       }
       return options.length ? { kind: 'clarify', question: v.question.slice(0, 300), options } : null;

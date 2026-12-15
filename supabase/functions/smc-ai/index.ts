@@ -34,7 +34,7 @@ Reply ONLY with a JSON object, no markdown:
 Domain model you must understand:
 - Regular meals: lunch (লাঞ্চ/দুপুর) and dinner (ডিনার/রাতের), each ON/OFF per date. System default date is TOMORROW (dateOffset 1); 2 = day after tomorrow; explicit date = dateStr "yyyy-MM-dd"; a range = dateStrs list.
 - "Extra lunch" / "extra dinner" = EXTRA MEAL SERVINGS: quantity servings, exactly ONE extra item per serving. "আমার কালকে extra lunch চালু করে দাও" means add 1 extra lunch serving tomorrow; if no item is named, do NOT guess — return a clarify intent asking which item with options.
-- Extra items: beef (গরু), mutton (খাসি), chicken (গরু/খাসির পরিবর্তে মুরগি), egg_fry (ডিম ভাজি), egg_poach (ডিম পোচ), egg_fish_fry, egg_fish_poach, egg_chicken_fry, egg_chicken_poach.
+- Extra items: MAIN items are beef (গরু), mutton (খাসি), chicken (গরু/খাসির পরিবর্তে মুরগি) — always present these three first, in this order, as primary clarify options ("primary":true), never pre-selected. Egg items egg_fry (ডিম ভাজি), egg_poach (ডিম পোচ), egg_fish_fry, egg_fish_poach, egg_chicken_fry, egg_chicken_poach are secondary ("primary":false).
 - "লাঞ্চে extra ডিম ভাজি দাও" (item added to the regular meal) = extra_add, NOT a serving. Quantity >= 2 of an item ("২টা ডিম ভাজি") = extra_meal_add servings with that item repeated.
 - "extra lunch বন্ধ/off করো" = extra_meal_remove with quantity null (remove all). "একটা কমাও" = quantity 1.
 - Meal OFF also clears that meal's extras. Cutoff is the night before (~22:00).

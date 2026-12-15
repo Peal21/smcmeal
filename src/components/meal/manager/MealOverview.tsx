@@ -268,11 +268,8 @@ export default function MealOverview() {
       setExtraDialog({ userId, mealType, existingId: existing.id, quantity: existing.quantity + 1 });
       setPendingExtraItems((existing.extra_option || '').split(',').map((v: string) => v.trim()).filter(Boolean));
     } else {
-      const meal = dateMeals.find(m => m.user_id === userId);
-      const regular = ((mealType === 'lunch' ? meal?.lunch_extra_option : meal?.dinner_extra_option) || '')
-        .split(',').map((v: string) => v.trim()).filter(Boolean);
       setExtraDialog({ userId, mealType, existingId: null, quantity: 1 });
-      setPendingExtraItems(regular.slice(0, 1));
+      setPendingExtraItems([]); // no pre-selection — manager/user actively selects
     }
   };
 
@@ -699,19 +696,35 @@ export default function MealOverview() {
               🍳 এক্সট্রা {extraDialog?.mealType === 'dinner' ? 'ডিনার' : 'লাঞ্চ'} — আইটেম বাছুন
             </DialogTitle>
             <DialogDescription className="font-bengali text-xs text-ink-muted">
-              {profiles.find(p => p.user_id === extraDialog?.userId)?.full_name || ''} · এক্সট্রা × {extraDialog?.quantity ?? 1} serving — ঠিক {extraDialog?.quantity ?? 1}টি আইটেম বাছুন (গরু / খাসি / মুরগি / ডিম ভাজি / ডিম পোচ…)
+              {profiles.find(p => p.user_id === extraDialog?.userId)?.full_name || ''} · এক্সট্রা × {extraDialog?.quantity ?? 1} serving — ঠিক {extraDialog?.quantity ?? 1}টি আইটেম বাছুন (মূল আইটেম: গরু / খাসি / গরু-খাসির পরিবর্তে মুরগি)
             </DialogDescription>
           </DialogHeader>
+          {/* Main extra items: গরু / খাসি / গরু-খাসির পরিবর্তে মুরগি — nothing pre-selected */}
           <div className="space-y-2">
-            {ALL_EXTRA_OPTIONS.map(o => {
+            <p className="font-bengali text-xs font-bold text-ink-secondary">🍖 মূল আইটেম বাছুন</p>
+            {ALL_EXTRA_OPTIONS.filter(o => !o.group).map(o => {
               const count = pendingExtraItems.filter(v => v === o.value).length;
               return (
-                <div key={o.value} className={`press flex items-center justify-between gap-2 p-2.5 rounded-lg border ${count > 0 ? 'border-brand-700 bg-brand-100 text-brand-700' : 'border-hairline hover:border-border-strong hover:bg-sunken'}`}>
-                  <span className="font-bengali text-sm">{o.label}</span>
+                <div key={o.value} className={`press flex items-center justify-between gap-2 p-3 rounded-xl border-2 ${count > 0 ? 'border-rose-500 bg-rose-500/10 text-rose-700 dark:text-rose-300' : 'border-rose-400/40 bg-gradient-to-r from-rose-500/5 to-amber-500/5 hover:border-rose-400'}`}>
+                  <span className="font-bengali text-base font-bold">🍖 {o.label}</span>
                   <div className="flex items-center gap-2">
                     <Button type="button" size="icon" variant="outline" className="h-11 w-11 rounded-full" onClick={() => decPendingItem(o.value)} disabled={count === 0}>−</Button>
                     <span className="w-6 text-center font-bold font-data tabular text-sm">{count}</span>
                     <Button type="button" size="icon" variant="outline" className="h-11 w-11 rounded-full" onClick={() => incPendingItem(o.value)}>+</Button>
+                  </div>
+                </div>
+              );
+            })}
+            <p className="font-bengali text-[11px] text-ink-muted pt-1">অন্যান্য (ডিম)</p>
+            {ALL_EXTRA_OPTIONS.filter(o => o.group).map(o => {
+              const count = pendingExtraItems.filter(v => v === o.value).length;
+              return (
+                <div key={o.value} className={`press flex items-center justify-between gap-2 p-2 rounded-lg border ${count > 0 ? 'border-brand-700 bg-brand-100 text-brand-700' : 'border-hairline hover:border-border-strong hover:bg-sunken'}`}>
+                  <span className="font-bengali text-xs text-ink-secondary">🍳 {o.label}</span>
+                  <div className="flex items-center gap-2">
+                    <Button type="button" size="icon" variant="outline" className="h-9 w-9 rounded-full" onClick={() => decPendingItem(o.value)} disabled={count === 0}>−</Button>
+                    <span className="w-5 text-center font-bold font-data tabular text-xs">{count}</span>
+                    <Button type="button" size="icon" variant="outline" className="h-9 w-9 rounded-full" onClick={() => incPendingItem(o.value)}>+</Button>
                   </div>
                 </div>
               );
@@ -724,7 +737,7 @@ export default function MealOverview() {
           )}
           <div className="flex gap-2 pt-2">
             <Button variant="outline" className="flex-1 font-bengali" onClick={() => { setExtraDialog(null); setPendingExtraItems([]); }}>বাতিল</Button>
-            <Button className="flex-1 font-bengali" onClick={confirmExtraDialog}>
+            <Button className="flex-1 font-bengali" onClick={confirmExtraDialog} disabled={!extraDialog || pendingExtraItems.length !== extraDialog.quantity}>
               <Check className="h-4 w-4 mr-1" /> নিশ্চিত
             </Button>
           </div>
