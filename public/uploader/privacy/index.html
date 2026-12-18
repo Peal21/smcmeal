@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy — History with Peal uploader</title>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+         max-width: 42rem; margin: 3rem auto; padding: 0 1.25rem;
+         line-height: 1.65; color: #172033; }
+  body::before { content:""; display:block; height:8px; margin:-3rem -1.25rem 2.5rem; background:linear-gradient(90deg,#006a4e,#00a86b,#f42a41,#ffb703); background-size:200% 100%; animation:flow 8s linear infinite; border-radius:0 0 8px 8px; }
+  @keyframes flow { to { background-position:200% 0; } }
+  @media (prefers-color-scheme: dark) { body { background:#101827; color:#e8edf7; } footer { color:#aeb9cc; } a { color:#7db4ff; } }
+  h1 { font-size: 1.6rem; line-height: 1.25; }
+  h2 { font-size: 1.15rem; margin-top: 2rem; }
+  a { color: #0b57d0; }
+  footer { margin-top: 3rem; font-size: .9rem; color: #555; }
+</style>
+</head>
+<body>
+<h1>Privacy policy</h1>
+<p><strong>History with Peal uploader</strong> &middot; last updated 19 December 2026</p>
+
+<h2>What this tool is</h2>
+<p>
+  History with Peal uploader is a personal, single-user tool. Its only user
+  is the owner of the
+  <a href="https://www.youtube.com/@HistorywithPeal">History with Peal</a>
+  YouTube channel, and its only job is to upload that owner's own videos to
+  that channel. It is not a public service and collects no data from anyone
+  else.
+</p>
+
+<h2>Data it accesses</h2>
+<p>
+  With the owner's consent, through Google's OAuth and the YouTube Data
+  API v3, the tool accesses the owner's YouTube account in order to upload
+  videos, set their titles, descriptions and publish times, and confirm
+  which channel it is uploading to. It also reads video files the owner
+  places in a specific folder in his own Google Drive.
+</p>
+
+<h2>How data is stored and used</h2>
+<ul>
+  <li>The long-lived Google refresh token stays inside the owner's own
+      Google account (Apps Script properties). It is never sent to any
+      third party.</li>
+  <li>The owner's assistant machine receives only short-lived access tokens
+      (about one hour) when an upload is due.</li>
+  <li>Video files are downloaded from the owner's Drive folder, transcribed
+      locally to draft a title and description from the voiceover, and
+      uploaded to the owner's channel. Transcripts and drafts are kept on
+      the owner's own systems.</li>
+  <li>No data is sold, shared with advertisers, or used for any purpose
+      other than uploading the owner's videos to his own channel.</li>
+</ul>
+
+<h2>Revoking access</h2>
+<p>
+  The owner can revoke the tool's access at any time from his Google
+  Account's third-party access page. Revoking immediately stops all uploads.
+</p>
+
+<h2>Contact</h2>
+<p>
+  Questions about this tool can be sent through the
+  <a href="https://www.youtube.com/@HistorywithPeal">History with Peal</a>
+  channel.
+</p>
+
+<h2>Separate from SMC Meal</h2>
+<p>
+  These pages are hosted on smcmeal.me because that is a domain the owner
+  controls. The uploader is not part of SMC Meal and never accesses meal
+  records or student information. SMC Meal does not receive YouTube data.
+</p>
+<p>
+  The tool uses YouTube API Services, so the
+  <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a> and
+  the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>
+  also apply. Access can be removed at
+  <a href="https://myaccount.google.com/permissions">Google Account permissions</a>.
+</p>
+<footer>
+  <a href="/uploader/">About the History with Peal uploader</a>
+</footer>
+</body>
+</html>
